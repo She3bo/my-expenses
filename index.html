@@ -99,12 +99,18 @@
       </div>
       <div class="grid-2" style="margin-top:12px;">
         <button class="btn btn-primary" onclick="openAddModal('expense')">+ تسجيل حركة</button>
-        <button class="btn btn-outline" onclick="openModal('atmModal')">🏧 سحب كاش</button>
+        <button class="btn btn-outline" style="border-color:var(--green); color:var(--green);" onclick="openAddModal('income')">💰 إضافة دخل / مرتب</button>
+      </div>
+      <div style="margin-top:8px;">
+        <button class="btn btn-outline" onclick="openModal('atmModal')">🏧 سحب كاش من البنك (ATM)</button>
       </div>
     </div>
 
     <div class="card">
-      <h3 style="margin:0 0 8px; font-size:15px;">آخر الحركات</h3>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+        <h3 style="margin:0; font-size:15px;">آخر الحركات</h3>
+        <select id="txMonthFilter" onchange="onMonthFilterChange(this.value)" style="width:auto; padding:6px 10px; font-size:13px;"></select>
+      </div>
       <div id="txList"></div>
     </div>
   </section>
@@ -112,7 +118,11 @@
   <!-- شاشة التقارير -->
   <section id="view-reports" class="hidden">
     <div class="card">
-      <h3 style="margin:0 0 10px; font-size:16px;">تحليل المصاريف (رئيسي ← فرعي ← بند)</h3>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+        <h3 style="margin:0; font-size:16px;">تحليل المصاريف (رئيسي ← فرعي ← بند)</h3>
+        <select id="repMonthFilter" onchange="onMonthFilterChange(this.value)" style="width:auto; padding:6px 10px; font-size:13px;"></select>
+      </div>
+      <div id="monthSummaryBox" class="summary-box" style="margin-top:0; margin-bottom:10px;"></div>
       <div id="reportTree"></div>
     </div>
   </section>
@@ -173,10 +183,11 @@
 <div class="modal" id="addModal">
   <div class="modal-body">
     <h3 style="margin-top:0;">تسجيل حركة جديدة</h3>
-    <div class="seg">
+    <div class="seg" style="grid-template-columns: repeat(4, 1fr);">
       <button id="type-expense" class="active" onclick="setTxType('expense')">مصروف</button>
+      <button id="type-income" onclick="setTxType('income')">دخل / مرتب</button>
       <button id="type-loan" onclick="setTxType('loan')">سُلفة</button>
-      <button id="type-refund" onclick="setTxType('refund')">استرداد / تحصيل</button>
+      <button id="type-refund" onclick="setTxType('refund')">استرداد</button>
     </div>
 
     <label>المبلغ (ج.م):</label>
@@ -220,6 +231,12 @@
       <input type="text" id="loanPerson" placeholder="مثال: أحمد" />
     </div>
 
+    <!-- حقول الدخل / المرتب -->
+    <div id="incomeFields" class="hidden">
+      <label>مصدر الدخل:</label>
+      <input type="text" id="incomeSource" placeholder="مثال: مرتب شهر ديسمبر أو مكافأة" />
+    </div>
+
     <!-- حقول الاسترداد / الجمعية / مشاركة فاتورة -->
     <div id="refundFields" class="hidden">
       <label>نوع التحصيل:</label>
@@ -247,8 +264,8 @@
 
 <script>
   const DEFAULT_DATA = {
-    bank: 49000,
-    cash: 700,
+    bank: 0,
+    cash: 0,
     lastBackup: null,
     categories: {
       "البيت": {
@@ -268,11 +285,7 @@
         "صدقات": ["تبرع عام"]
       }
     },
-    transactions: [
-      { id: 1, type: 'atm', amount: 1000, fee: 0, method: 'bank', title: 'سحب كاش ATM', note: 'سحب بداية الشهر', date: '2026-12-01' },
-      { id: 2, type: 'expense', amount: 100, method: 'cash', cat: 'البيت', sub: 'المطبخ', item: 'لحمة', note: 'لحمة بلدي', date: '2026-12-01' },
-      { id: 3, type: 'expense', amount: 200, method: 'cash', cat: 'التبرعات', sub: 'صدقات', item: 'تبرع عام', note: '', date: '2026-12-01' }
-    ],
+    transactions: [],
     loans: []
   };
 
@@ -588,5 +601,181 @@
   }
   renderAll();
 </script>
+
+<script>
+  (function() {
+    const CLEAN_FLAG = "myExpensesCleanStartV3";
+    if (!localStorage.getItem(CLEAN_FLAG)) {
+      state = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      localStorage.setItem("myExpensesState", JSON.stringify(state));
+      localStorage.setItem(CLEAN_FLAG, "1");
+    }
+  })();
+
+  let selectedMonthFilter = "ALL";
+
+  function getAvailableMonths() {
+    const set = new Set();
+    const current = new Date().toISOString().slice(0, 7);
+    set.add(current);
+    (state.transactions || []).forEach(t => {
+      if (t.date && t.date.length >= 7) set.add(t.date.slice(0, 7));
+    });
+    return Array.from(set).sort().reverse();
+  }
+
+  function populateMonthSelects() {
+    const months = getAvailableMonths();
+    const current = new Date().toISOString().slice(0, 7);
+    if (selectedMonthFilter !== "ALL" && !months.includes(selectedMonthFilter)) {
+      selectedMonthFilter = current;
+    }
+    const optionsHtml = `<option value="ALL">كل الشهور</option>` + months.map(m =>
+      `<option value="${m}">${m === current ? m + ' (الحالي)' : m}</option>`
+    ).join("");
+
+    ["txMonthFilter", "repMonthFilter"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.innerHTML = optionsHtml;
+        el.value = selectedMonthFilter;
+      }
+    });
+  }
+
+  function onMonthFilterChange(val) {
+    selectedMonthFilter = val;
+    renderAll();
+  }
+
+  function matchesSelectedMonth(tx) {
+    if (selectedMonthFilter === "ALL") return true;
+    return (tx.date || "").startsWith(selectedMonthFilter);
+  }
+
+  const _origSetTxType = typeof setTxType === "function" ? setTxType : null;
+  setTxType = function(type) {
+    currentTxType = type;
+    ["expense", "income", "loan", "refund"].forEach(t => {
+      const btn = document.getElementById("type-" + t);
+      if (btn) btn.classList.toggle("active", t === type);
+    });
+    const expF = document.getElementById("expenseFields");
+    const incF = document.getElementById("incomeFields");
+    const loanF = document.getElementById("loanFields");
+    const refF = document.getElementById("refundFields");
+    if (expF) expF.classList.toggle("hidden", type !== "expense");
+    if (incF) incF.classList.toggle("hidden", type !== "income");
+    if (loanF) loanF.classList.toggle("hidden", type !== "loan");
+    if (refF) refF.classList.toggle("hidden", type !== "refund");
+  };
+
+  const _origSaveTransaction = typeof saveTransaction === "function" ? saveTransaction : null;
+  saveTransaction = function() {
+    if (currentTxType !== "income" && _origSaveTransaction) {
+      return _origSaveTransaction();
+    }
+    const amount = Number(document.getElementById("txAmount").value);
+    const method = document.getElementById("txMethod").value;
+    const date = document.getElementById("txDate").value || new Date().toISOString().slice(0, 10);
+    const note = document.getElementById("txNote").value;
+    const src = (document.getElementById("incomeSource") && document.getElementById("incomeSource").value.trim()) || "مرتب / دخل";
+    if (!amount || amount <= 0) return alert("أدخل مبلغاً صحيحاً");
+
+    method === "cash" ? state.cash += amount : state.bank += amount;
+    state.transactions.push({
+      id: Date.now(),
+      type: "income",
+      amount,
+      method,
+      title: `دخل: ${src}`,
+      note,
+      date
+    });
+
+    if (document.getElementById("incomeSource")) document.getElementById("incomeSource").value = "";
+    document.getElementById("txAmount").value = "";
+    document.getElementById("txNote").value = "";
+    selectedMonthFilter = date.slice(0, 7);
+    closeModal("addModal");
+    persist();
+  };
+
+  renderAll = function() {
+    populateMonthSelects();
+    document.getElementById("bankBal").textContent = formatMoney(state.bank);
+    document.getElementById("cashBal").textContent = formatMoney(state.cash);
+    document.getElementById("totalAvailable").textContent = formatMoney(state.bank + state.cash);
+    document.getElementById("lastBackupText").textContent = state.lastBackup
+      ? "آخر نسخة احتياطية: " + state.lastBackup
+      : "لم يتم تصدير نسخة احتياطية بعد";
+
+    const filteredTxs = (state.transactions || []).filter(matchesSelectedMonth);
+    const txList = document.getElementById("txList");
+    txList.innerHTML = filteredTxs.slice().reverse().map(t => {
+      const label = t.title || `${t.cat} > ${t.sub} > ${t.item}`;
+      const isPositive = t.type === "income" || t.type === "refund";
+      const color = isPositive ? "var(--green)" : (t.type === "atm" ? "var(--accent)" : "var(--red)");
+      const sign = isPositive ? "+" : (t.type === "atm" ? "↔ " : "-");
+      return `<div class="tx-item">
+        <div>
+          <strong>${label}</strong>
+          <div style="font-size:12px; color:var(--muted);">${t.date} ${t.note ? "• " + t.note : ""}</div>
+          <span class="badge">${t.method === "cash" ? "💵 كاش" : "🏦 بنك"}</span>
+        </div>
+        <strong style="color:${color};">${sign}${formatMoney(t.amount)}</strong>
+      </div>`;
+    }).join("") || "<p style=\"color:var(--muted); font-size:13px;\">لا توجد حركات في الفترة المحددة.</p>";
+
+    const monthIncome = filteredTxs
+      .filter(t => t.type === "income")
+      .reduce((acc, t) => acc + Number(t.amount || 0), 0);
+    const monthExpense = filteredTxs
+      .filter(t => t.type === "expense")
+      .reduce((acc, t) => acc + Number(t.amount || 0), 0);
+    const summaryEl = document.getElementById("monthSummaryBox");
+    if (summaryEl) {
+      summaryEl.innerHTML = `
+        • إجمالي الدخل/المرتب في الفترة: <strong style="color:var(--green);">${formatMoney(monthIncome)}</strong><br>
+        • إجمالي المصاريف في الفترة: <strong style="color:var(--red);">${formatMoney(monthExpense)}</strong>
+      `;
+    }
+
+    const tree = {};
+    filteredTxs.filter(t => t.type === "expense").forEach(t => {
+      tree[t.cat] = tree[t.cat] || { total: 0, subs: {} };
+      tree[t.cat].total += t.amount;
+      tree[t.cat].subs[t.sub] = tree[t.cat].subs[t.sub] || { total: 0, items: {} };
+      tree[t.cat].subs[t.sub].total += t.amount;
+      tree[t.cat].subs[t.sub].items[t.item] = (tree[t.cat].subs[t.sub].items[t.item] || 0) + t.amount;
+    });
+
+    const repEl = document.getElementById("reportTree");
+    repEl.innerHTML = Object.entries(tree).map(([cat, cData]) => `
+      <div style="border-bottom:1px solid var(--border); padding:8px 0;">
+        <div style="display:flex; justify-content:space-between; font-weight:700;">
+          <span>📂 ${cat}</span><span>${formatMoney(cData.total)}</span>
+        </div>
+        ${Object.entries(cData.subs).map(([sub, sData]) => `
+          <div style="margin:6px 14px 0 0; font-size:13px;">
+            <div style="display:flex; justify-content:space-between; font-weight:600; color:#334155;">
+              <span>↳ ${sub}</span><span>${formatMoney(sData.total)}</span>
+            </div>
+            ${Object.entries(sData.items).map(([item, val]) => `
+              <div style="display:flex; justify-content:space-between; margin-right:16px; color:var(--muted); font-size:12px;">
+                <span>• ${item}</span><span>${formatMoney(val)}</span>
+              </div>
+            `).join("")}
+          </div>
+        `).join("")}
+      </div>
+    `).join("") || "<p style=\"color:var(--muted); font-size:13px;\">لا توجد مصاريف في الفترة المحددة.</p>";
+
+    if (typeof renderLoans === "function") renderLoans();
+  };
+
+  renderAll();
+</script>
+
 </body>
 </html>
