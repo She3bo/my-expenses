@@ -1,0 +1,12 @@
+{
+  "name": "مصاريفي الشخصية - كاش وبنك",
+  "short_name": "مصاريفي",
+  "description": "تتبع المصاريف الشخصية بالكاش والبنك وعمولات السحب والجمعيات والسلف",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f5f7",
+  "theme_color": "#0f172a"
+}

@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="مصاريفي" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>مصاريفي الشخصية</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --primary: #0f172a;
+      --accent: #2563eb;
+      --green: #16a34a;
+      --red: #dc2626;
+      --amber: #d97706;
+      --border: #e2e8f0;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--primary); padding-bottom: 90px; }
+    header {
+      background: var(--primary); color: #fff; padding: calc(env(safe-area-inset-top) + 14px) 16px 16px;
+      display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    .container { max-width: 520px; margin: 0 auto; padding: 14px; }
+    .card { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 12px; border: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+    .balances { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .bal-box { background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid var(--border); }
+    .bal-box span { font-size: 12px; color: var(--muted); display: block; }
+    .bal-box strong { font-size: 18px; display: block; margin-top: 4px; }
+    .btn {
+      border: none; border-radius: 12px; padding: 11px 14px; font-size: 14px; font-weight: 600;
+      cursor: pointer; width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-dark { background: var(--primary); color: #fff; }
+    .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--border); }
+    .btn-sm { padding: 7px 10px; font-size: 12px; width: auto; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+    input, select {
+      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      font-size: 15px; background: #fff; color: var(--primary);
+    }
+    .row-inline { display: flex; gap: 6px; }
+    .tabs {
+      position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px 4px calc(env(safe-area-inset-bottom) + 8px); z-index: 20;
+    }
+    .tab-btn { background: none; border: none; font-size: 12px; color: var(--muted); font-weight: 600; cursor: pointer; padding: 6px 2px; }
+    .tab-btn.active { color: var(--accent); }
+    .tx-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .tx-item:last-child { border-bottom: none; }
+    .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #e2e8f0; display: inline-block; margin-top: 3px; }
+    .modal {
+      display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 50;
+      align-items: flex-end; justify-content: center;
+    }
+    .modal.open { display: flex; }
+    .modal-body { background: #fff; width: 100%; max-width: 520px; border-radius: 20px 20px 0 0; padding: 18px; max-height: 90vh; overflow-y: auto; }
+    .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: #f1f5f9; padding: 4px; border-radius: 12px; margin-bottom: 10px; }
+    .seg button { border: none; background: none; padding: 8px; border-radius: 9px; font-weight: 600; font-size: 13px; cursor: pointer; }
+    .seg button.active { background: #fff; color: var(--accent); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .hidden { display: none; }
+    .summary-box { background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 10px; font-size: 13px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>مصاريفي الشخصية</h1>
+  <button class="btn btn-sm btn-outline" onclick="openModal('atmModal')">🏧 سحب ATM</button>
+</header>
+
+<div class="container">
+  <!-- الشاشة الرئيسية -->
+  <section id="view-home">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:13px; color:var(--muted);">إجمالي المتاح حالياً</span>
+        <button class="btn btn-sm btn-outline" onclick="editStartBalance()">تعديل الرصيد</button>
+      </div>
+      <div id="totalAvailable" style="font-size:26px; font-weight:800; margin-top:4px;">0 ج.م</div>
+      <div class="balances">
+        <div class="bal-box">
+          <span>🏦 رصيد البنك</span>
+          <strong id="bankBal">0 ج.م</strong>
+        </div>
+        <div class="bal-box">
+          <span>💵 كاش في اليد</span>
+          <strong id="cashBal">0 ج.م</strong>
+        </div>
+      </div>
+      <div class="grid-2" style="margin-top:12px;">
+        <button class="btn btn-primary" onclick="openAddModal('expense')">+ تسجيل حركة</button>
+        <button class="btn btn-outline" onclick="openModal('atmModal')">🏧 سحب كاش</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px; font-size:15px;">آخر الحركات</h3>
+      <div id="txList"></div>
+    </div>
+  </section>
+
+  <!-- شاشة التقارير -->
+  <section id="view-reports" class="hidden">
+    <div class="card">
+      <h3 style="margin:0 0 10px; font-size:16px;">تحليل المصاريف (رئيسي ← فرعي ← بند)</h3>
+      <div id="reportTree"></div>
+    </div>
+  </section>
+
+  <!-- شاشة السلف والجمعيات -->
+  <section id="view-loans" class="hidden">
+    <div class="card">
+      <h3 style="margin:0 0 10px; font-size:16px;">متابعة السُلف والجمعيات</h3>
+      <div id="loansList"></div>
+    </div>
+  </section>
+
+  <!-- شاشة النسخ الاحتياطي -->
+  <section id="view-backup" class="hidden">
+    <div class="card">
+      <h3 style="margin:0 0 6px; font-size:16px;">النسخ الاحتياطي وتصدير Excel</h3>
+      <p style="font-size:13px; color:var(--muted); margin-top:0;">
+        احفظ نسخة JSON كاملة لاستعادتها في أي وقت، أو صدّر ملف CSV لفتحه في Excel أو رفعه على مجلدك في Google Drive.
+      </p>
+      <div id="lastBackupText" style="font-size:12px; color:var(--green); margin-bottom:10px;"></div>
+      <button class="btn btn-primary" style="margin-bottom:8px;" onclick="exportJSON()">☁️ حفظ نسخة احتياطية (JSON) للرفع لـ Drive</button>
+      <button class="btn btn-dark" style="margin-bottom:8px;" onclick="exportCSV()">📊 تصدير جدول مصاريف (CSV / Excel)</button>
+      <label>استعادة بيانات من ملف JSON سابق:</label>
+      <input type="file" accept=".json" onchange="importJSON(event)" />
+    </div>
+  </section>
+</div>
+
+<!-- شريط التنقل السفلي -->
+<nav class="tabs">
+  <button class="tab-btn active" onclick="switchTab('home', this)">الرئيسية</button>
+  <button class="tab-btn" onclick="switchTab('reports', this)">التقارير</button>
+  <button class="tab-btn" onclick="switchTab('loans', this)">السُلف والجمعية</button>
+  <button class="tab-btn" onclick="switchTab('backup', this)">النسخ الاحتياطي</button>
+</nav>
+
+<!-- نافذة سحب ATM مع العمولة -->
+<div class="modal" id="atmModal">
+  <div class="modal-body">
+    <h3 style="margin-top:0;">🏧 سحب كاش من البنك / ATM</h3>
+    <label>المبلغ المسحوب (يزيد في الكاش):</label>
+    <input type="number" id="atmAmount" placeholder="1000" oninput="updateAtmPreview()" />
+    <label>عمولة السحب (تُحسب مصروف بنكي):</label>
+    <input type="number" id="atmFee" value="0" placeholder="5" oninput="updateAtmPreview()" />
+    <label>ملاحظات:</label>
+    <input type="text" id="atmNote" placeholder="مثال: سحب من ماكينة بنك مصر" />
+    <div class="summary-box" id="atmPreview">
+      • هيزيد في الكاش: 0 ج.م<br>• هيتخصم من البنك: 0 ج.م<br>• مصروف عمولة بنكية: 0 ج.م
+    </div>
+    <div class="grid-2" style="margin-top:12px;">
+      <button class="btn btn-primary" onclick="submitATM()">تأكيد السحب</button>
+      <button class="btn btn-outline" onclick="closeModal('atmModal')">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة إضافة حركة (مصروف / سلفة / استرداد) -->
+<div class="modal" id="addModal">
+  <div class="modal-body">
+    <h3 style="margin-top:0;">تسجيل حركة جديدة</h3>
+    <div class="seg">
+      <button id="type-expense" class="active" onclick="setTxType('expense')">مصروف</button>
+      <button id="type-loan" onclick="setTxType('loan')">سُلفة</button>
+      <button id="type-refund" onclick="setTxType('refund')">استرداد / تحصيل</button>
+    </div>
+
+    <label>المبلغ (ج.م):</label>
+    <input type="number" id="txAmount" placeholder="0" />
+
+    <label>الحساب (كاش أم بنك):</label>
+    <select id="txMethod">
+      <option value="cash">💵 كاش في اليد</option>
+      <option value="bank">🏦 بنك / فيزا / إنستاباي</option>
+    </select>
+
+    <!-- حقول المصروف -->
+    <div id="expenseFields">
+      <label>1. التصنيف الرئيسي:</label>
+      <div class="row-inline">
+        <select id="catSelect" onchange="populateSubs()"></select>
+        <button class="btn btn-sm btn-outline" onclick="addNewCat()">+ جديد</button>
+      </div>
+
+      <label>2. القسم الفرعي:</label>
+      <div class="row-inline">
+        <select id="subSelect" onchange="populateItems()"></select>
+        <button class="btn btn-sm btn-outline" onclick="addNewSub()">+ جديد</button>
+      </div>
+
+      <label>3. البند التفصيلي:</label>
+      <div class="row-inline">
+        <select id="itemSelect"></select>
+        <button class="btn btn-sm btn-outline" onclick="addNewItem()">+ جديد</button>
+      </div>
+    </div>
+
+    <!-- حقول السلفة -->
+    <div id="loanFields" class="hidden">
+      <label>نوع السُلفة:</label>
+      <select id="loanDir">
+        <option value="lent">سلّفت حد (يخصم من رصيدي وليا عنده)</option>
+        <option value="borrowed">استلفت من حد (يزود رصيدي وعليا ليه)</option>
+      </select>
+      <label>اسم الشخص:</label>
+      <input type="text" id="loanPerson" placeholder="مثال: أحمد" />
+    </div>
+
+    <!-- حقول الاسترداد / الجمعية / مشاركة فاتورة -->
+    <div id="refundFields" class="hidden">
+      <label>نوع التحصيل:</label>
+      <select id="refundType">
+        <option value="share">🌐 مشاركة فاتورة (مثل اشتراك النت)</option>
+        <option value="gamya">🔄 تحصيل فلوس جمعية</option>
+        <option value="loan_back">🤝 سداد سُلفة ليا عند حد</option>
+      </select>
+      <label>الجهة / الشخص:</label>
+      <input type="text" id="refundSource" placeholder="مثال: والدي (جمعية) أو اشتراك النت" />
+    </div>
+
+    <label>التاريخ:</label>
+    <input type="date" id="txDate" />
+
+    <label>ملاحظات (Comment):</label>
+    <input type="text" id="txNote" placeholder="تفاصيل إضافية..." />
+
+    <div class="grid-2" style="margin-top:14px;">
+      <button class="btn btn-primary" onclick="saveTransaction()">حفظ</button>
+      <button class="btn btn-outline" onclick="closeModal('addModal')">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const DEFAULT_DATA = {
+    bank: 49000,
+    cash: 700,
+    lastBackup: null,
+    categories: {
+      "البيت": {
+        "المطبخ": ["لحمة", "فراخ", "رز", "خضار", "منظفات"],
+        "الحمام": ["شامبو", "مناديل", "صابون"],
+        "الأدوية": ["علاج شهري", "مسكنات"]
+      },
+      "السيارة": {
+        "وقود وصيانة": ["بنزين", "تغيير زيت"],
+        "جراج": ["إيجار جراج"]
+      },
+      "الخدمات": {
+        "فواتير": ["إنترنت", "كهرباء", "غاز", "موبايل"],
+        "عمولات بنكية": ["عمولة سحب ATM", "رسوم تحويل"]
+      },
+      "التبرعات": {
+        "صدقات": ["تبرع عام"]
+      }
+    },
+    transactions: [
+      { id: 1, type: 'atm', amount: 1000, fee: 0, method: 'bank', title: 'سحب كاش ATM', note: 'سحب بداية الشهر', date: '2026-12-01' },
+      { id: 2, type: 'expense', amount: 100, method: 'cash', cat: 'البيت', sub: 'المطبخ', item: 'لحمة', note: 'لحمة بلدي', date: '2026-12-01' },
+      { id: 3, type: 'expense', amount: 200, method: 'cash', cat: 'التبرعات', sub: 'صدقات', item: 'تبرع عام', note: '', date: '2026-12-01' }
+    ],
+    loans: []
+  };
+
+  let state = JSON.parse(localStorage.getItem('myExpensesState')) || DEFAULT_DATA;
+  let currentTxType = 'expense';
+
+  function persist() {
+    localStorage.setItem('myExpensesState', JSON.stringify(state));
+    renderAll();
+  }
+
+  function formatMoney(n) {
+    return Number(n || 0).toLocaleString('ar-EG') + ' ج.م';
+  }
+
+  function renderAll() {
+    document.getElementById('bankBal').textContent = formatMoney(state.bank);
+    document.getElementById('cashBal').textContent = formatMoney(state.cash);
+    document.getElementById('totalAvailable').textContent = formatMoney(state.bank + state.cash);
+    document.getElementById('lastBackupText').textContent = state.lastBackup ? 'آخر نسخة احتياطية: ' + state.lastBackup : 'لم يتم تصدير نسخة احتياطية بعد';
+
+    const txList = document.getElementById('txList');
+    txList.innerHTML = state.transactions.slice().reverse().map(t => {
+      let label = t.title || `${t.cat} > ${t.sub} > ${t.item}`;
+      let color = t.type === 'refund' ? 'var(--green)' : (t.type === 'atm' ? 'var(--accent)' : 'var(--red)');
+      let sign = t.type === 'refund' ? '+' : (t.type === 'atm' ? '↔ ' : '-');
+      return `<div class="tx-item">
+        <div>
+          <strong>${label}</strong>
+          <div style="font-size:12px; color:var(--muted);">${t.date} ${t.note ? '• ' + t.note : ''}</div>
+          <span class="badge">${t.method === 'cash' ? '💵 كاش' : '🏦 بنك'}</span>
+        </div>
+        <strong style="color:${color};">${sign}${formatMoney(t.amount)}</strong>
+      </div>`;
+    }).join('') || '<p style="color:var(--muted); font-size:13px;">لا توجد حركات مسجلة.</p>';
+
+    renderReports();
+    renderLoans();
+  }
+
+  function renderReports() {
+    const tree = {};
+    state.transactions.filter(t => t.type === 'expense').forEach(t => {
+      tree[t.cat] = tree[t.cat] || { total: 0, subs: {} };
+      tree[t.cat].total += t.amount;
+      tree[t.cat].subs[t.sub] = tree[t.cat].subs[t.sub] || { total: 0, items: {} };
+      tree[t.cat].subs[t.sub].total += t.amount;
+      tree[t.cat].subs[t.sub].items[t.item] = (tree[t.cat].subs[t.sub].items[t.item] || 0) + t.amount;
+    });
+
+    const el = document.getElementById('reportTree');
+    el.innerHTML = Object.entries(tree).map(([cat, cData]) => `
+      <div style="border-bottom:1px solid var(--border); padding:8px 0;">
+        <div style="display:flex; justify-content:space-between; font-weight:700;">
+          <span>📂 ${cat}</span><span>${formatMoney(cData.total)}</span>
+        </div>
+        ${Object.entries(cData.subs).map(([sub, sData]) => `
+          <div style="margin:6px 14px 0 0; font-size:13px;">
+            <div style="display:flex; justify-content:space-between; font-weight:600; color:#334155;">
+              <span>↳ ${sub}</span><span>${formatMoney(sData.total)}</span>
+            </div>
+            ${Object.entries(sData.items).map(([item, val]) => `
+              <div style="display:flex; justify-content:space-between; margin-right:16px; color:var(--muted); font-size:12px;">
+                <span>• ${item}</span><span>${formatMoney(val)}</span>
+              </div>
+            `).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `).join('') || '<p style="color:var(--muted); font-size:13px;">لا توجد مصاريف لتحليلها.</p>';
+  }
+
+  function renderLoans() {
+    const el = document.getElementById('loansList');
+    el.innerHTML = state.loans.map((l, idx) => `
+      <div class="tx-item">
+        <div>
+          <strong>${l.person}</strong>
+          <div style="font-size:12px; color:var(--muted);">${l.dir === 'lent' ? 'سُلفة ليك عنده' : 'سُلفة عليك ليه'} • ${l.date}</div>
+        </div>
+        <div style="text-align:left;">
+          <strong>${formatMoney(l.remaining)}</strong><br>
+          ${l.remaining > 0 ? `<button class="btn btn-sm btn-primary" onclick="settleLoan(${idx})">تسوية</button>` : '<span style="color:var(--green); font-size:12px;">مُسددة</span>'}
+        </div>
+      </div>
+    `).join('') || '<p style="color:var(--muted); font-size:13px;">لا توجد سُلف مسجلة حالياً.</p>';
+  }
+
+  function settleLoan(idx) {
+    const loan = state.loans[idx];
+    const amt = Number(prompt(`المبلغ المتبقي (${loan.remaining} ج.م). أدخل المبلغ المسدد:`, loan.remaining));
+    if (!amt || amt <= 0) return;
+    const toCash = confirm('اضغط OK لو الاستلام/الدفع كاش، أو Cancel لو بنك');
+    loan.remaining = Math.max(0, loan.remaining - amt);
+    if (loan.dir === 'lent') {
+      toCash ? state.cash += amt : state.bank += amt;
+    } else {
+      toCash ? state.cash -= amt : state.bank -= amt;
+    }
+    state.transactions.push({
+      id: Date.now(), type: 'refund', amount: amt, method: toCash ? 'cash' : 'bank',
+      title: `تسوية سُلفة (${loan.person})`, note: '', date: new Date().toISOString().slice(0,10)
+    });
+    persist();
+  }
+
+  function editStartBalance() {
+    const b = prompt('أدخل رصيد البنك الحالي:', state.bank);
+    const c = prompt('أدخل رصيد الكاش في اليد الحالي:', state.cash);
+    if (b !== null) state.bank = Number(b) || 0;
+    if (c !== null) state.cash = Number(c) || 0;
+    persist();
+  }
+
+  function updateAtmPreview() {
+    const amt = Number(document.getElementById('atmAmount').value) || 0;
+    const fee = Number(document.getElementById('atmFee').value) || 0;
+    document.getElementById('atmPreview').innerHTML = `
+      • هيزيد في الكاش: <strong>+${formatMoney(amt)}</strong><br>
+      • هيتخصم من البنك: <strong>-${formatMoney(amt + fee)}</strong><br>
+      • مصروف عمولة بنكية: <strong>${formatMoney(fee)}</strong>
+    `;
+  }
+
+  function submitATM() {
+    const amt = Number(document.getElementById('atmAmount').value);
+    const fee = Number(document.getElementById('atmFee').value) || 0;
+    const note = document.getElementById('atmNote').value;
+    if (!amt || amt <= 0) return alert('أدخل مبلغ السحب');
+    const today = new Date().toISOString().slice(0,10);
+
+    state.bank -= (amt + fee);
+    state.cash += amt;
+    state.transactions.push({
+      id: Date.now(), type: 'atm', amount: amt, fee, method: 'bank',
+      title: 'سحب كاش ATM', note, date: today
+    });
+    if (fee > 0) {
+      state.transactions.push({
+        id: Date.now() + 1, type: 'expense', amount: fee, method: 'bank',
+        cat: 'الخدمات', sub: 'عمولات بنكية', item: 'عمولة سحب ATM',
+        note: note || 'عمولة سحب نقدي', date: today
+      });
+    }
+    document.getElementById('atmAmount').value = '';
+    document.getElementById('atmFee').value = '0';
+    closeModal('atmModal');
+    persist();
+  }
+
+  function openAddModal(type) {
+    setTxType(type);
+    document.getElementById('txDate').value = new Date().toISOString().slice(0,10);
+    populateCats();
+    openModal('addModal');
+  }
+
+  function setTxType(type) {
+    currentTxType = type;
+    ['expense', 'loan', 'refund'].forEach(t => {
+      document.getElementById('type-' + t).classList.toggle('active', t === type);
+    });
+    document.getElementById('expenseFields').classList.toggle('hidden', type !== 'expense');
+    document.getElementById('loanFields').classList.toggle('hidden', type !== 'loan');
+    document.getElementById('refundFields').classList.toggle('hidden', type !== 'refund');
+  }
+
+  function populateCats() {
+    const sel = document.getElementById('catSelect');
+    sel.innerHTML = Object.keys(state.categories).map(c => `<option value="${c}">${c}</option>`).join('');
+    populateSubs();
+  }
+
+  function populateSubs() {
+    const cat = document.getElementById('catSelect').value;
+    const subs = Object.keys(state.categories[cat] || {});
+    document.getElementById('subSelect').innerHTML = subs.map(s => `<option value="${s}">${s}</option>`).join('');
+    populateItems();
+  }
+
+  function populateItems() {
+    const cat = document.getElementById('catSelect').value;
+    const sub = document.getElementById('subSelect').value;
+    const items = (state.categories[cat] && state.categories[cat][sub]) || [];
+    document.getElementById('itemSelect').innerHTML = items.map(i => `<option value="${i}">${i}</option>`).join('');
+  }
+
+  function addNewCat() {
+    const name = prompt('اسم التصنيف الرئيسي الجديد:');
+    if (!name) return;
+    state.categories[name] = state.categories[name] || { "عام": ["بند عام"] };
+    populateCats();
+    document.getElementById('catSelect').value = name;
+    populateSubs();
+  }
+
+  function addNewSub() {
+    const cat = document.getElementById('catSelect').value;
+    const name = prompt(`قسم فرعي جديد داخل (${cat}):`);
+    if (!name) return;
+    state.categories[cat][name] = state.categories[cat][name] || ["بند عام"];
+    populateSubs();
+    document.getElementById('subSelect').value = name;
+    populateItems();
+  }
+
+  function addNewItem() {
+    const cat = document.getElementById('catSelect').value;
+    const sub = document.getElementById('subSelect').value;
+    const name = prompt(`بند جديد داخل (${sub}):`);
+    if (!name) return;
+    state.categories[cat][sub].push(name);
+    populateItems();
+    document.getElementById('itemSelect').value = name;
+  }
+
+  function saveTransaction() {
+    const amount = Number(document.getElementById('txAmount').value);
+    const method = document.getElementById('txMethod').value;
+    const date = document.getElementById('txDate').value || new Date().toISOString().slice(0,10);
+    const note = document.getElementById('txNote').value;
+    if (!amount || amount <= 0) return alert('أدخل مبلغاً صحيحاً');
+
+    if (currentTxType === 'expense') {
+      const cat = document.getElementById('catSelect').value;
+      const sub = document.getElementById('subSelect').value;
+      const item = document.getElementById('itemSelect').value;
+      method === 'cash' ? state.cash -= amount : state.bank -= amount;
+      state.transactions.push({ id: Date.now(), type: 'expense', amount, method, cat, sub, item, note, date });
+    } else if (currentTxType === 'loan') {
+      const dir = document.getElementById('loanDir').value;
+      const person = document.getElementById('loanPerson').value || 'غير محدد';
+      if (dir === 'lent') {
+        method === 'cash' ? state.cash -= amount : state.bank -= amount;
+      } else {
+        method === 'cash' ? state.cash += amount : state.bank += amount;
+      }
+      state.loans.push({ person, dir, remaining: amount, date });
+      state.transactions.push({
+        id: Date.now(), type: 'loan', amount, method,
+        title: dir === 'lent' ? `سُلفة لـ ${person}` : `سُلفة من ${person}`, note, date
+      });
+    } else if (currentTxType === 'refund') {
+      const rType = document.getElementById('refundType').value;
+      const src = document.getElementById('refundSource').value || 'تحصيل';
+      method === 'cash' ? state.cash += amount : state.bank += amount;
+      state.transactions.push({
+        id: Date.now(), type: 'refund', amount, method,
+        title: `${rType === 'gamya' ? 'تحصيل جمعية' : rType === 'share' ? 'مشاركة فاتورة' : 'استرداد'}: ${src}`,
+        note, date
+      });
+    }
+
+    document.getElementById('txAmount').value = '';
+    document.getElementById('txNote').value = '';
+    closeModal('addModal');
+    persist();
+  }
+
+  function exportJSON() {
+    state.lastBackup = new Date().toLocaleString('ar-EG');
+    persist();
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `my-expenses-backup-${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+  }
+
+  function exportCSV() {
+    const rows = [['التاريخ', 'النوع', 'التفاصيل', 'الحساب', 'المبلغ', 'ملاحظات']];
+    state.transactions.forEach(t => {
+      const details = t.title || `${t.cat} - ${t.sub} - ${t.item}`;
+      rows.push([t.date, t.type, details, t.method === 'cash' ? 'كاش' : 'بنك', t.amount, t.note || '']);
+    });
+    const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `expenses-${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+  }
+
+  function importJSON(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        state = JSON.parse(ev.target.result);
+        persist();
+        alert('تمت استعادة البيانات بنجاح!');
+      } catch {
+        alert('ملف غير صالح');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function switchTab(name, btn) {
+    ['home', 'reports', 'loans', 'backup'].forEach(v => {
+      document.getElementById('view-' + v).classList.toggle('hidden', v !== name);
+    });
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  function openModal(id) { document.getElementById(id).classList.add('open'); }
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+  renderAll();
+</script>
+</body>
+</html>
