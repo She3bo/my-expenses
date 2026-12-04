@@ -1772,5 +1772,77 @@
 })();
 </script>
 
+
+<!-- v12_months_list_fix -->
+<script>
+(function() {
+  function collectMonthsV12() {
+    const months = new Set();
+    const now = new Date();
+    const currentYm = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+    months.add(currentYm);
+
+    const sources = [];
+    if (typeof state === "object" && state && Array.isArray(state.transactions)) {
+      sources.push(state.transactions);
+    }
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || !k.toLowerCase().includes("expense")) continue;
+        const parsed = JSON.parse(localStorage.getItem(k) || "null");
+        if (parsed && Array.isArray(parsed.transactions)) sources.push(parsed.transactions);
+        if (Array.isArray(parsed)) sources.push(parsed);
+      }
+    } catch (e) {}
+
+    sources.forEach(arr => {
+      arr.forEach(t => {
+        if (!t) return;
+        const d = String(t.date || t.createdAt || t.timestamp || "");
+        const m = d.match(/(\d{4}-\d{2})/);
+        if (m && m[1]) months.add(m[1]);
+      });
+    });
+
+    return Array.from(months).sort().reverse();
+  }
+
+  function refreshMonthSelectV12() {
+    const sel = document.getElementById("v11ExportMonth");
+    if (!sel) return;
+    const savedChoice = localStorage.getItem("v12SelectedExportMonth");
+    const currentChoice = sel.value || savedChoice;
+    const months = collectMonthsV12();
+
+    const optionsHtml =
+      `<option value="ALL">كل الشهور</option>` +
+      months.map(m => `<option value="${m}">${m}</option>`).join("");
+
+    if (sel.dataset.v12LastOptions !== optionsHtml) {
+      sel.innerHTML = optionsHtml;
+      sel.dataset.v12LastOptions = optionsHtml;
+    }
+
+    if (!sel.dataset.v12ChangeBound) {
+      sel.dataset.v12ChangeBound = "1";
+      sel.addEventListener("change", () => {
+        localStorage.setItem("v12SelectedExportMonth", sel.value);
+      });
+    }
+
+    if (currentChoice && Array.from(sel.options).some(o => o.value === currentChoice)) {
+      sel.value = currentChoice;
+    } else if (months.length > 0) {
+      sel.value = months[0];
+    }
+  }
+
+  setInterval(refreshMonthSelectV12, 800);
+  document.addEventListener("DOMContentLoaded", refreshMonthSelectV12);
+  setTimeout(refreshMonthSelectV12, 300);
+})();
+</script>
+
 </body>
 </html>
