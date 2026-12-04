@@ -932,5 +932,55 @@
   }
 </script>
 
+
+<!-- pwa_refresh_control_v5 -->
+<script>
+  async function forceAppRefresh() {
+    const btn = document.getElementById("refreshAppBtn");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ جاري التحديث...";
+    }
+    try {
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const reg of regs) {
+          await reg.update();
+          await reg.unregister();
+        }
+      }
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch (e) {}
+    sessionStorage.removeItem("pwaAutoReloadedV5");
+    const url = new URL(window.location.href);
+    url.searchParams.set("v", Date.now());
+    window.location.replace(url.toString());
+  }
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", async () => {
+      try {
+        const reg = await navigator.serviceWorker.register("./sw.js");
+        reg.update();
+        reg.addEventListener("updatefound", () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener("statechange", () => {
+            if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+              if (!sessionStorage.getItem("pwaAutoReloadedV5")) {
+                sessionStorage.setItem("pwaAutoReloadedV5", "1");
+                window.location.reload();
+              }
+            }
+          });
+        });
+      } catch (e) {}
+    });
+  }
+</script>
+
 </body>
 </html>
