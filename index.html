@@ -846,9 +846,9 @@
     const btnEl = document.getElementById("togglePrivacyBtn");
 
     if (isBalanceHidden) {
-      if (bankEl) bankEl.textContent = "••••••";
-      if (cashEl) cashEl.textContent = "••••••";
-      if (totalEl) totalEl.textContent = "••••••";
+      if (bankEl) bankEl.textContent = "******";
+      if (cashEl) cashEl.textContent = "******";
+      if (totalEl) totalEl.textContent = "******";
       if (btnEl) btnEl.textContent = "👁️ إظهار الرصيد";
     } else {
       if (bankEl) bankEl.textContent = formatMoney(roundMoney(state.bank));
@@ -1038,7 +1038,7 @@
     refBtn.id = "refreshAppBtnV6";
     refBtn.className = editBtn.className || "btn btn-outline";
     refBtn.style.cssText = "width:auto; padding:6px 10px; font-size:12px;";
-    refBtn.textContent = "🔄 تحديث";
+    refBtn.textContent = "↻ تحديث";
     refBtn.onclick = forceAppRefreshV6;
 
     const privBtn = document.createElement("button");
@@ -1066,15 +1066,15 @@
     const totalEl = document.getElementById("totalAvailable");
 
     if (hideBalanceV6) {
-      if (bankEl) bankEl.textContent = "••••••";
-      if (cashEl) cashEl.textContent = "••••••";
-      if (totalEl) totalEl.textContent = "••••••";
-      if (privBtn) privBtn.textContent = "👁️ إظهار الرصيد";
+      if (bankEl) bankEl.textContent = "******";
+      if (cashEl) cashEl.textContent = "******";
+      if (totalEl) totalEl.textContent = "******";
+      if (privBtn) privBtn.textContent = "★ إظهار الرصيد";
     } else if (typeof state === "object" && state && typeof formatMoney === "function") {
       if (bankEl) bankEl.textContent = formatMoney(state.bank);
       if (cashEl) cashEl.textContent = formatMoney(state.cash);
       if (totalEl) totalEl.textContent = formatMoney(roundMoneyV6(state.bank + state.cash));
-      if (privBtn) privBtn.textContent = "👁️ إخفاء الرصيد";
+      if (privBtn) privBtn.textContent = "☆ إخفاء الرصيد";
     }
   }
 
@@ -1107,6 +1107,64 @@
 
   window.addEventListener("DOMContentLoaded", applyPrivacyAndRoundingV6);
   setTimeout(applyPrivacyAndRoundingV6, 250);
+</script>
+
+
+<!-- ui_icons_stars_v7 -->
+<style>
+  #refreshAppBtnV6, #togglePrivacyBtnV6 {
+    white-space: nowrap !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    letter-spacing: 0.2px;
+  }
+  #bankBal, #cashBal, #totalAvailable {
+    letter-spacing: 2px;
+    unicode-bidi: isolate;
+  }
+</style>
+<script>
+  (function upgradeStarsAndIconsV7() {
+    const oldPrivBtn = document.getElementById("togglePrivacyBtnV6");
+    if (oldPrivBtn) {
+      oldPrivBtn.onclick = function() {
+        hideBalanceV6 = !hideBalanceV6;
+        localStorage.setItem("myExpensesHideBalance", hideBalanceV6 ? "1" : "0");
+        applyPrivacyAndRoundingV6();
+      };
+    }
+
+    const origApply = window.applyPrivacyAndRoundingV6;
+    if (typeof origApply === "function" && !window.__v7Applied) {
+      window.__v7Applied = true;
+      window.applyPrivacyAndRoundingV6 = function() {
+        origApply.apply(this, arguments);
+        const privBtn = document.getElementById("togglePrivacyBtnV6");
+        const refBtn = document.getElementById("refreshAppBtnV6");
+        const bankEl = document.getElementById("bankBal");
+        const cashEl = document.getElementById("cashBal");
+        const totalEl = document.getElementById("totalAvailable");
+
+        if (refBtn && !refBtn.textContent.includes("تحديث")) {
+          refBtn.textContent = "↻ تحديث";
+        } else if (refBtn && refBtn.textContent.includes("🔄")) {
+          refBtn.textContent = "↻ تحديث";
+        }
+
+        if (hideBalanceV6) {
+          if (bankEl) bankEl.textContent = "******";
+          if (cashEl) cashEl.textContent = "******";
+          if (totalEl) totalEl.textContent = "******";
+          if (privBtn) privBtn.textContent = "👁 إظهار الرصيد";
+        } else if (privBtn) {
+          privBtn.textContent = "🙈 إخفاء الرصيد";
+        }
+      };
+      setTimeout(window.applyPrivacyAndRoundingV6, 300);
+    }
+  })();
 </script>
 
 </body>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'my-expenses-v6';
+const CACHE_NAME = 'my-expenses-v7';
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
