@@ -1440,5 +1440,215 @@
   })();
 </script>
 
+
+<!-- export_filters_v10 -->
+<style>
+  .export-filters-box-v10 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 10px 0;
+  }
+  .export-filters-box-v10 label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted, #64748b);
+    margin-bottom: 4px;
+    font-weight: 600;
+  }
+  .export-filters-box-v10 select {
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 13px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #0f172a;
+  }
+</style>
+<script>
+  (function initExportFiltersV10() {
+    function round2(val) {
+      const n = Number(val);
+      return Number.isFinite(n) ? Math.round((n + Number.EPSILON) * 100) / 100 : 0;
+    }
+
+    function getTransactionsSafe() {
+      if (typeof state === "object" && state && Array.isArray(state.transactions)) {
+        return state.transactions;
+      }
+      try {
+        const raw = localStorage.getItem("myExpensesState");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.transactions)) return parsed.transactions;
+        }
+      } catch (e) {}
+      return [];
+    }
+
+    function populateMonthsV10() {
+      const monthSel = document.getElementById("exportMonthFilterV10");
+      if (!monthSel) return;
+      const prev = monthSel.value;
+      const nowMonth = new Date().toISOString().slice(0, 7);
+      const months = new Set([nowMonth]);
+
+      getTransactionsSafe().forEach((t) => {
+        if (t && typeof t.date === "string" && t.date.length >= 7) {
+          months.add(t.date.slice(0, 7));
+        }
+      });
+
+      const sorted = Array.from(months).sort().reverse();
+      monthSel.innerHTML =
+        `<option value="ALL">كل الشهور</option>` +
+        sorted.map((m) => `<option value="${m}">${m === nowMonth ? m + " (الحالي)" : m}</option>`).join("");
+
+      if (prev && Array.from(monthSel.options).some((o) => o.value === prev)) {
+        monthSel.value = prev;
+      } else if (sorted.includes(nowMonth)) {
+        monthSel.value = nowMonth;
+      } else {
+        monthSel.value = "ALL";
+      }
+    }
+
+    function runFilteredCSVExportV10() {
+      const monthVal = (document.getElementById("exportMonthFilterV10") || {}).value || "ALL";
+      const scopeVal = (document.getElementById("exportScopeFilterV10") || {}).value || "expense_all";
+
+      const filtered = getTransactionsSafe().filter((t) => {
+        if (!t) return false;
+        const tMonth = (t.date || "").slice(0, 7);
+        if (monthVal !== "ALL" && tMonth !== monthVal) return false;
+
+        const type = t.type || "expense";
+        const method = t.method || "bank";
+
+        if (scopeVal === "expense_all") return type === "expense";
+        if (scopeVal === "expense_bank") return type === "expense" && method === "bank";
+        if (scopeVal === "expense_cash") return type === "expense" && method === "cash";
+        if (scopeVal === "income_all") return type === "income";
+        if (scopeVal === "all_tx") return true;
+        return type === "expense";
+      });
+
+      const typeLabelMap = {
+        expense: "مصروف",
+        income: "دخل / مرتب",
+        atm: "سحب ATM",
+        loan: "سُلفة",
+        loan_return: "استرداد سُلفة"
+      };
+
+      const rows = [[
+        "الشهر",
+        "التاريخ",
+        "النوع",
+        "التصنيف الرئيسي",
+        "التصنيف الفرعي",
+        "البند",
+        "الوسيلة",
+        "المبلغ",
+        "ملاحظات"
+      ]];
+
+      filtered.forEach((t) => {
+        rows.push([
+          (t.date || "").slice(0, 7),
+          t.date || "",
+          typeLabelMap[t.type || "expense"] || (t.type || "مصروف"),
+          t.cat || "",
+          t.sub || "",
+          t.item || "",
+          t.method === "cash" ? "كاش" : "بنك",
+          round2(t.amount || 0),
+          t.note || ""
+        ]);
+      });
+
+      const csv = "﻿" + rows
+        .map((r) => r.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(","))
+        .join("
+");
+
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const mPart = monthVal === "ALL" ? "all-months" : monthVal;
+      a.href = url;
+      a.download = `my-expenses-${mPart}-${scopeVal}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function bindExportButtonV10(btn) {
+      if (!btn || btn.dataset.v10Bound === "1") return;
+      btn.dataset.v10Bound = "1";
+      btn.addEventListener("click", function(e) {
+        if (document.getElementById("exportMonthFilterV10")) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          runFilteredCSVExportV10();
+        }
+      }, true);
+    }
+
+    function ensureExportFiltersMountedV10() {
+      const buttons = Array.from(document.querySelectorAll("button"));
+      const exportBtn = buttons.find((b) => {
+        const txt = (b.textContent || "").trim();
+        return txt.includes("تصدير جدول مصاريف") || (txt.includes("CSV") && txt.includes("تصدير"));
+      });
+      if (!exportBtn || !exportBtn.parentElement) return;
+
+      bindExportButtonV10(exportBtn);
+
+      if (!document.getElementById("exportMonthFilterV10")) {
+        const box = document.createElement("div");
+        box.className = "export-filters-box-v10";
+        box.innerHTML = `
+          <div>
+            <label for="exportMonthFilterV10">الشهر</label>
+            <select id="exportMonthFilterV10"></select>
+          </div>
+          <div>
+            <label for="exportScopeFilterV10">النوع / الوسيلة</label>
+            <select id="exportScopeFilterV10">
+              <option value="expense_all">مصاريف فقط</option>
+              <option value="expense_bank">مصاريف • بنك</option>
+              <option value="expense_cash">مصاريف • كاش</option>
+              <option value="income_all">الدخل / المرتب</option>
+              <option value="all_tx">كل الحركات</option>
+            </select>
+          </div>
+        `;
+        exportBtn.parentElement.insertBefore(box, exportBtn);
+      }
+      populateMonthsV10();
+    }
+
+    const observer = new MutationObserver(() => {
+      ensureExportFiltersMountedV10();
+    });
+
+    function startWatcher() {
+      ensureExportFiltersMountedV10();
+      if (document.body) {
+        observer.observe(document.body, { childList: true, subtree: true });
+      }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", startWatcher);
+    } else {
+      startWatcher();
+    }
+    setInterval(ensureExportFiltersMountedV10, 600);
+  })();
+</script>
+
 </body>
 </html>
