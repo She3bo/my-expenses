@@ -1251,5 +1251,194 @@
   })();
 </script>
 
+
+<!-- export_filters_v9 -->
+<style>
+  .export-filters-box-v9 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .export-filters-box-v9 label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted, #64748b);
+    margin-bottom: 4px;
+  }
+  .export-filters-box-v9 select {
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 13px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+  }
+</style>
+<script>
+  (function initExportFiltersV9() {
+    function round2(val) {
+      const n = Number(val);
+      return Number.isFinite(n) ? Math.round((n + Number.EPSILON) * 100) / 100 : 0;
+    }
+
+    function populateExportDropdownsV9() {
+      const monthSel = document.getElementById("exportMonthFilterV9");
+      if (!monthSel) return;
+      const prev = monthSel.value;
+      const nowMonth = new Date().toISOString().slice(0, 7);
+      const months = new Set([nowMonth]);
+
+      if (typeof state === "object" && state && Array.isArray(state.transactions)) {
+        state.transactions.forEach((t) => {
+          if (t && typeof t.date === "string" && t.date.length >= 7) {
+            months.add(t.date.slice(0, 7));
+          }
+        });
+      }
+
+      const sorted = Array.from(months).sort().reverse();
+      monthSel.innerHTML =
+        `<option value="ALL">كل الشهور</option>` +
+        sorted.map((m) => `<option value="${m}">${m === nowMonth ? m + " (الحالي)" : m}</option>`).join("");
+
+      if (prev && Array.from(monthSel.options).some((o) => o.value === prev)) {
+        monthSel.value = prev;
+      } else if (sorted.includes(nowMonth)) {
+        monthSel.value = nowMonth;
+      } else {
+        monthSel.value = "ALL";
+      }
+    }
+
+    function exportFilteredCSVV9() {
+      const monthVal = (document.getElementById("exportMonthFilterV9") || {}).value || "ALL";
+      const scopeVal = (document.getElementById("exportScopeFilterV9") || {}).value || "expense_all";
+
+      const txList = (typeof state === "object" && state && Array.isArray(state.transactions))
+        ? state.transactions
+        : [];
+
+      const filtered = txList.filter((t) => {
+        if (!t) return false;
+        const tMonth = (t.date || "").slice(0, 7);
+        if (monthVal !== "ALL" && tMonth !== monthVal) return false;
+
+        const type = t.type || "expense";
+        const method = t.method || "bank";
+
+        if (scopeVal === "expense_all") return type === "expense";
+        if (scopeVal === "expense_bank") return type === "expense" && method === "bank";
+        if (scopeVal === "expense_cash") return type === "expense" && method === "cash";
+        if (scopeVal === "income_all") return type === "income";
+        if (scopeVal === "all_tx") return true;
+        return type === "expense";
+      });
+
+      const typeLabelMap = {
+        expense: "مصروف",
+        income: "دخل / مرتب",
+        atm: "سحب ATM",
+        loan: "سُلفة",
+        loan_return: "استرداد سُلفة"
+      };
+
+      const rows = [[
+        "الشهر",
+        "التاريخ",
+        "النوع",
+        "التصنيف الرئيسي",
+        "التصنيف الفرعي",
+        "البند",
+        "الوسيلة",
+        "المبلغ",
+        "ملاحظات"
+      ]];
+
+      filtered.forEach((t) => {
+        const typeAr = typeLabelMap[t.type || "expense"] || (t.type || "مصروف");
+        const methodAr = t.method === "cash" ? "كاش" : "بنك";
+        rows.push([
+          (t.date || "").slice(0, 7),
+          t.date || "",
+          typeAr,
+          t.cat || "",
+          t.sub || "",
+          t.item || "",
+          methodAr,
+          round2(t.amount || 0),
+          t.note || ""
+        ]);
+      });
+
+      const csv = "﻿" + rows
+        .map((r) => r.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(","))
+        .join("
+");
+
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const mPart = monthVal === "ALL" ? "all-months" : monthVal;
+      a.href = url;
+      a.download = `my-expenses-${mPart}-${scopeVal}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function mountExportFiltersV9() {
+      if (document.getElementById("exportMonthFilterV9")) {
+        populateExportDropdownsV9();
+        return;
+      }
+
+      const exportBtn = Array.from(document.querySelectorAll("button")).find(
+        (b) => (b.textContent || "").includes("تصدير جدول مصاريف") || (b.textContent || "").includes("CSV")
+      );
+      if (!exportBtn || !exportBtn.parentElement) return;
+
+      const box = document.createElement("div");
+      box.className = "export-filters-box-v9";
+      box.innerHTML = `
+        <div>
+          <label for="exportMonthFilterV9">الشهر</label>
+          <select id="exportMonthFilterV9"></select>
+        </div>
+        <div>
+          <label for="exportScopeFilterV9">النوع / الوسيلة</label>
+          <select id="exportScopeFilterV9">
+            <option value="expense_all">مصاريف فقط</option>
+            <option value="expense_bank">مصاريف • بنك</option>
+            <option value="expense_cash">مصاريف • كاش</option>
+            <option value="income_all">الدخل / المرتب</option>
+            <option value="all_tx">كل الحركات</option>
+          </select>
+        </div>
+      `;
+
+      exportBtn.parentElement.insertBefore(box, exportBtn);
+      populateExportDropdownsV9();
+
+      exportBtn.onclick = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        exportFilteredCSVV9();
+      };
+    }
+
+    if (typeof renderAll === "function" && !window.__v9WrappedRender) {
+      window.__v9WrappedRender = true;
+      const origRender = renderAll;
+      renderAll = function() {
+        origRender.apply(this, arguments);
+        mountExportFiltersV9();
+      };
+    }
+
+    window.addEventListener("DOMContentLoaded", mountExportFiltersV9);
+    setTimeout(mountExportFiltersV9, 250);
+  })();
+</script>
+
 </body>
 </html>
