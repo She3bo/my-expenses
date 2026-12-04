@@ -982,5 +982,132 @@
   }
 </script>
 
+
+<!-- unified_v6_inject -->
+<script>
+  function roundMoneyV6(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return 0;
+    return Math.round((num + Number.EPSILON) * 100) / 100;
+  }
+
+  async function forceAppRefreshV6() {
+    const btn = document.getElementById("refreshAppBtnV6");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ تحديث...";
+    }
+    try {
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const reg of regs) {
+          await reg.update();
+          await reg.unregister();
+        }
+      }
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch (e) {}
+    const url = new URL(window.location.href);
+    url.searchParams.set("v", Date.now());
+    window.location.replace(url.toString());
+  }
+
+  let hideBalanceV6 = localStorage.getItem("myExpensesHideBalance") === "1";
+
+  function toggleBalancePrivacyV6() {
+    hideBalanceV6 = !hideBalanceV6;
+    localStorage.setItem("myExpensesHideBalance", hideBalanceV6 ? "1" : "0");
+    applyPrivacyAndRoundingV6();
+  }
+
+  function ensureTopActionButtonsV6() {
+    if (document.getElementById("refreshAppBtnV6")) return;
+    const editBtn = Array.from(document.querySelectorAll("button")).find(
+      (b) => (b.textContent || "").includes("تعديل الرصيد")
+    );
+    if (!editBtn || !editBtn.parentElement) return;
+
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "display:flex; gap:6px; align-items:center; flex-wrap:wrap;";
+
+    const refBtn = document.createElement("button");
+    refBtn.type = "button";
+    refBtn.id = "refreshAppBtnV6";
+    refBtn.className = editBtn.className || "btn btn-outline";
+    refBtn.style.cssText = "width:auto; padding:6px 10px; font-size:12px;";
+    refBtn.textContent = "🔄 تحديث";
+    refBtn.onclick = forceAppRefreshV6;
+
+    const privBtn = document.createElement("button");
+    privBtn.type = "button";
+    privBtn.id = "togglePrivacyBtnV6";
+    privBtn.className = editBtn.className || "btn btn-outline";
+    privBtn.style.cssText = "width:auto; padding:6px 10px; font-size:12px;";
+    privBtn.onclick = toggleBalancePrivacyV6;
+
+    editBtn.parentElement.insertBefore(wrap, editBtn);
+    wrap.appendChild(refBtn);
+    wrap.appendChild(privBtn);
+    wrap.appendChild(editBtn);
+  }
+
+  function applyPrivacyAndRoundingV6() {
+    ensureTopActionButtonsV6();
+    if (typeof state === "object" && state) {
+      state.bank = roundMoneyV6(state.bank || 0);
+      state.cash = roundMoneyV6(state.cash || 0);
+    }
+    const privBtn = document.getElementById("togglePrivacyBtnV6");
+    const bankEl = document.getElementById("bankBal");
+    const cashEl = document.getElementById("cashBal");
+    const totalEl = document.getElementById("totalAvailable");
+
+    if (hideBalanceV6) {
+      if (bankEl) bankEl.textContent = "••••••";
+      if (cashEl) cashEl.textContent = "••••••";
+      if (totalEl) totalEl.textContent = "••••••";
+      if (privBtn) privBtn.textContent = "👁️ إظهار الرصيد";
+    } else if (typeof state === "object" && state && typeof formatMoney === "function") {
+      if (bankEl) bankEl.textContent = formatMoney(state.bank);
+      if (cashEl) cashEl.textContent = formatMoney(state.cash);
+      if (totalEl) totalEl.textContent = formatMoney(roundMoneyV6(state.bank + state.cash));
+      if (privBtn) privBtn.textContent = "👁️ إخفاء الرصيد";
+    }
+  }
+
+  if (typeof renderAll === "function" && !window.__wrappedRenderV6) {
+    window.__wrappedRenderV6 = true;
+    const origRender = renderAll;
+    renderAll = function() {
+      origRender.apply(this, arguments);
+      applyPrivacyAndRoundingV6();
+    };
+  }
+
+  if (typeof openEditBalance === "function" && !window.__wrappedEditV6) {
+    window.__wrappedEditV6 = true;
+    const origEdit = openEditBalance;
+    openEditBalance = function() {
+      if (typeof state === "object" && state) {
+        state.bank = roundMoneyV6(state.bank || 0);
+        state.cash = roundMoneyV6(state.cash || 0);
+      }
+      return origEdit.apply(this, arguments);
+    };
+  }
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").then((reg) => reg.update()).catch(() => {});
+    });
+  }
+
+  window.addEventListener("DOMContentLoaded", applyPrivacyAndRoundingV6);
+  setTimeout(applyPrivacyAndRoundingV6, 250);
+</script>
+
 </body>
 </html>
