@@ -777,5 +777,160 @@
   renderAll();
 </script>
 
+<!-- fix_decimals_export_hide_v4 -->
+
+<script>
+  function roundMoney(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return 0;
+    return Math.round((num + Number.EPSILON) * 100) / 100;
+  }
+
+  // تأمين الأرصدة والحركات من بقايا الكسور الطويلة
+  (function sanitizeExistingDecimals() {
+    if (!state || typeof state !== "object") return;
+    state.bank = roundMoney(state.bank || 0);
+    state.cash = roundMoney(state.cash || 0);
+    if (Array.isArray(state.transactions)) {
+      state.transactions = state.transactions.map(t => ({
+        ...t,
+        amount: roundMoney(t.amount || 0),
+        fee: t.fee !== undefined ? roundMoney(t.fee || 0) : t.fee
+      }));
+    }
+    localStorage.setItem("myExpensesState", JSON.stringify(state));
+  })();
+
+  // تغليف persist لضمان تقريب الأرصدة والحركات دائماً قبل الحفظ
+  if (typeof persist === "function" && !window.__persistWrappedV4) {
+    window.__persistWrappedV4 = true;
+    const _origPersist = persist;
+    persist = function() {
+      state.bank = roundMoney(state.bank || 0);
+      state.cash = roundMoney(state.cash || 0);
+      if (Array.isArray(state.transactions)) {
+        state.transactions = state.transactions.map(t => ({
+          ...t,
+          amount: roundMoney(t.amount || 0),
+          fee: t.fee !== undefined ? roundMoney(t.fee || 0) : t.fee
+        }));
+      }
+      return _origPersist();
+    };
+  }
+
+  // تغليف openEditBalance لضبط القيمة الظاهرة في الحقل بدون كسور 0.000000000005
+  if (typeof openEditBalance === "function" && !window.__openEditWrappedV4) {
+    window.__openEditWrappedV4 = true;
+    const _origOpenEdit = openEditBalance;
+    openEditBalance = function() {
+      state.bank = roundMoney(state.bank || 0);
+      state.cash = roundMoney(state.cash || 0);
+      return _origOpenEdit();
+    };
+  }
+
+  // زر إخفاء / إظهار الرصيد
+  let isBalanceHidden = localStorage.getItem("myExpensesHideBalance") === "1";
+
+  function toggleBalancePrivacy() {
+    isBalanceHidden = !isBalanceHidden;
+    localStorage.setItem("myExpensesHideBalance", isBalanceHidden ? "1" : "0");
+    renderAll();
+  }
+
+  function applyBalancePrivacyUI() {
+    const bankEl = document.getElementById("bankBal");
+    const cashEl = document.getElementById("cashBal");
+    const totalEl = document.getElementById("totalAvailable");
+    const btnEl = document.getElementById("togglePrivacyBtn");
+
+    if (isBalanceHidden) {
+      if (bankEl) bankEl.textContent = "••••••";
+      if (cashEl) cashEl.textContent = "••••••";
+      if (totalEl) totalEl.textContent = "••••••";
+      if (btnEl) btnEl.textContent = "👁️ إظهار الرصيد";
+    } else {
+      if (bankEl) bankEl.textContent = formatMoney(roundMoney(state.bank));
+      if (cashEl) cashEl.textContent = formatMoney(roundMoney(state.cash));
+      if (totalEl) totalEl.textContent = formatMoney(roundMoney(roundMoney(state.bank) + roundMoney(state.cash)));
+      if (btnEl) btnEl.textContent = "👁️ إخفاء الرصيد";
+    }
+  }
+
+  // مزامنة قائمة أشهر التصدير
+  function syncExportMonthDropdown() {
+    const sel = document.getElementById("exportMonthSelect");
+    if (!sel) return;
+    const prev = sel.value;
+    const months = new Set([new Date().toISOString().slice(0, 7)]);
+    (state.transactions || []).forEach(t => {
+      if (t.date && t.date.length >= 7) months.add(t.date.slice(0, 7));
+    });
+    const sorted = Array.from(months).sort().reverse();
+    const current = new Date().toISOString().slice(0, 7);
+    sel.innerHTML =
+      `<option value="ALL">كل الشهور</option>` +
+      sorted.map(m => `<option value="${m}">${m === current ? m + " (الحالي)" : m}</option>`).join("");
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) {
+      sel.value = prev;
+    } else if (typeof selectedMonthFilter === "string" && selectedMonthFilter !== "ALL") {
+      sel.value = selectedMonthFilter;
+    } else {
+      sel.value = "ALL";
+    }
+  }
+
+  function exportMonthlyExpensesCSV() {
+    const sel = document.getElementById("exportMonthSelect");
+    const chosenMonth = sel ? sel.value : "ALL";
+    const rows = [["الشهر", "التاريخ", "التصنيف الرئيسي", "التصنيف الفرعي", "البند", "الوسيلة", "المبلغ", "ملاحظات"]];
+
+    (state.transactions || [])
+      .filter(t => t.type === "expense")
+      .filter(t => chosenMonth === "ALL" || (t.date || "").startsWith(chosenMonth))
+      .forEach(t => {
+        const monthStr = (t.date || "").slice(0, 7);
+        const methodAr = t.method === "cash" ? "كاش" : "بنك";
+        const amt = roundMoney(t.amount || 0);
+        rows.push([
+          monthStr,
+          t.date || "",
+          t.cat || "",
+          t.sub || "",
+          t.item || "",
+          methodAr,
+          amt,
+          t.note || ""
+        ]);
+      });
+
+    const csvContent = "﻿" + rows.map(r =>
+      r.map(cell => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(",")
+    ).join("
+");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const suffix = chosenMonth === "ALL" ? "all-months" : chosenMonth;
+    a.href = url;
+    a.download = `expenses-table-${suffix}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  if (typeof renderAll === "function" && !window.__renderAllWrappedV4) {
+    window.__renderAllWrappedV4 = true;
+    const _origRenderAllV4 = renderAll;
+    renderAll = function() {
+      _origRenderAllV4();
+      applyBalancePrivacyUI();
+      syncExportMonthDropdown();
+    };
+    renderAll();
+  }
+</script>
+
 </body>
 </html>
