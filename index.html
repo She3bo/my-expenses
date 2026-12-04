@@ -1650,5 +1650,127 @@
   })();
 </script>
 
+
+<!-- v11_export_month_filter -->
+<script>
+(function() {
+  function round2(n) {
+    const x = Number(n);
+    return Number.isFinite(x) ? Math.round((x + Number.EPSILON) * 100) / 100 : 0;
+  }
+
+  function getTxList() {
+    if (typeof state === "object" && state && Array.isArray(state.transactions)) {
+      return state.transactions;
+    }
+    try {
+      const s = JSON.parse(localStorage.getItem("myExpensesState") || "{}");
+      if (Array.isArray(s.transactions)) return s.transactions;
+    } catch (e) {}
+    return [];
+  }
+
+  function fillMonths(selectEl) {
+    if (!selectEl) return;
+    const prev = selectEl.value;
+    const tx = getTxList();
+    const months = new Set();
+    tx.forEach(t => {
+      if (t && typeof t.date === "string" && t.date.length >= 7) {
+        months.add(t.date.slice(0, 7));
+      }
+    });
+    const sorted = Array.from(months).sort().reverse();
+    selectEl.innerHTML = `<option value="ALL">كل الشهور</option>` +
+      sorted.map(m => `<option value="${m}">${m}</option>`).join("");
+    if (prev && Array.from(selectEl.options).some(o => o.value === prev)) {
+      selectEl.value = prev;
+    } else if (sorted.length > 0) {
+      selectEl.value = sorted[0];
+    }
+  }
+
+  function exportByFilter() {
+    const mSel = document.getElementById("v11ExportMonth");
+    const tSel = document.getElementById("v11ExportType");
+    const chosenMonth = mSel ? mSel.value : "ALL";
+    const chosenType = tSel ? tSel.value : "expense";
+
+    const list = getTxList().filter(t => {
+      if (!t) return false;
+      const m = (t.date || "").slice(0, 7);
+      if (chosenMonth !== "ALL" && m !== chosenMonth) return false;
+      const tp = t.type || "expense";
+      if (chosenType === "ALL") return true;
+      return tp === chosenType;
+    });
+
+    const headers = ["الشهر", "التاريخ", "النوع", "التصنيف الرئيسي", "التصنيف الفرعي", "البند", "الوسيلة", "المبلغ", "ملاحظات"];
+    const rows = [headers];
+    list.forEach(t => {
+      rows.push([
+        (t.date || "").slice(0, 7),
+        t.date || "",
+        t.type || "expense",
+        t.cat || "",
+        t.sub || "",
+        t.item || "",
+        t.method || "",
+        round2(t.amount || 0),
+        t.note || ""
+      ]);
+    });
+
+    const csv = "\uFEFF" + rows.map(r =>
+      r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")
+    ).join("\n");
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `expenses-${chosenMonth}-${chosenType}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function mountFilterBox() {
+    const btns = Array.from(document.querySelectorAll("button"));
+    const exportBtn = btns.find(b => (b.textContent || "").includes("تصدير جدول مصاريف"));
+    if (!exportBtn || !exportBtn.parentElement) return;
+
+    let box = document.getElementById("v11ExportBox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "v11ExportBox";
+      box.style.cssText = "display:flex; gap:8px; margin:10px 0;";
+      box.innerHTML = `
+        <select id="v11ExportMonth" style="flex:1; padding:8px; border-radius:8px; border:1px solid #cbd5e1; background:#fff;"></select>
+        <select id="v11ExportType" style="flex:1; padding:8px; border-radius:8px; border:1px solid #cbd5e1; background:#fff;">
+          <option value="expense">مصاريف فقط</option>
+          <option value="income">دخل / مرتب</option>
+          <option value="ALL">كل الحركات</option>
+        </select>
+      `;
+      exportBtn.parentElement.insertBefore(box, exportBtn);
+    }
+
+    fillMonths(document.getElementById("v11ExportMonth"));
+
+    if (!exportBtn.dataset.v11Bound) {
+      exportBtn.dataset.v11Bound = "1";
+      exportBtn.addEventListener("click", function(e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        exportByFilter();
+      }, true);
+    }
+  }
+
+  setInterval(mountFilterBox, 500);
+  document.addEventListener("DOMContentLoaded", mountFilterBox);
+})();
+</script>
+
 </body>
 </html>
