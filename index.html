@@ -1167,5 +1167,89 @@
   })();
 </script>
 
+
+<!-- single_row_header_actions_v8 -->
+<style>
+  .top-balance-actions-v8 {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 5px !important;
+  }
+  .top-balance-actions-v8 button,
+  #refreshAppBtnV6,
+  #togglePrivacyBtnV6 {
+    white-space: nowrap !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 3px !important;
+    width: auto !important;
+    padding: 5px 8px !important;
+    font-size: 11px !important;
+    line-height: 1.2 !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  }
+  #bankBal, #cashBal, #totalAvailable {
+    letter-spacing: 2px;
+    unicode-bidi: isolate;
+  }
+</style>
+<script>
+  (function applySingleRowActionsV8() {
+    function layoutRow() {
+      const refBtn = document.getElementById("refreshAppBtnV6");
+      const privBtn = document.getElementById("togglePrivacyBtnV6");
+      const editBtn = Array.from(document.querySelectorAll("button")).find(
+        (b) => b.id !== "refreshAppBtnV6" && b.id !== "togglePrivacyBtnV6" && (b.textContent || "").includes("تعديل")
+      );
+      if (!editBtn || !editBtn.parentElement) return;
+
+      let row = editBtn.closest(".top-balance-actions-v8");
+      if (!row) {
+        row = document.createElement("div");
+        row.className = "top-balance-actions-v8";
+        editBtn.parentElement.insertBefore(row, editBtn);
+      }
+      if (refBtn && refBtn.parentElement !== row) row.appendChild(refBtn);
+      if (privBtn && privBtn.parentElement !== row) row.appendChild(privBtn);
+      if (editBtn.parentElement !== row) row.appendChild(editBtn);
+
+      if (refBtn) refBtn.textContent = "↻ تحديث";
+      editBtn.textContent = "تعديل الرصيد";
+    }
+
+    const origApply = window.applyPrivacyAndRoundingV6;
+    if (typeof origApply === "function" && !window.__v8WrappedApply) {
+      window.__v8WrappedApply = true;
+      window.applyPrivacyAndRoundingV6 = function() {
+        origApply.apply(this, arguments);
+        layoutRow();
+        const privBtn = document.getElementById("togglePrivacyBtnV6");
+        const bankEl = document.getElementById("bankBal");
+        const cashEl = document.getElementById("cashBal");
+        const totalEl = document.getElementById("totalAvailable");
+        const isHidden = localStorage.getItem("myExpensesHideBalance") === "1";
+
+        if (isHidden) {
+          if (bankEl) bankEl.textContent = "******";
+          if (cashEl) cashEl.textContent = "******";
+          if (totalEl) totalEl.textContent = "******";
+          if (privBtn) privBtn.textContent = "👁 إظهار";
+        } else if (privBtn) {
+          privBtn.textContent = "👁 إخفاء";
+        }
+      };
+    }
+
+    layoutRow();
+    if (typeof window.applyPrivacyAndRoundingV6 === "function") {
+      window.applyPrivacyAndRoundingV6();
+    }
+    setTimeout(layoutRow, 200);
+  })();
+</script>
+
 </body>
 </html>
