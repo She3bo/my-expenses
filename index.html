@@ -1976,5 +1976,46 @@
 })();
 </script>
 
+
+<!-- icon_only_tx_actions_v14 -->
+<style>
+  .tx-actions-v13 {
+    display: inline-flex !important;
+    flex-direction: row !important;
+    gap: 5px !important;
+    margin-top: 6px !important;
+  }
+  .tx-actions-v13 button {
+    padding: 4px 7px !important;
+    font-size: 13px !important;
+    line-height: 1 !important;
+    border-radius: 7px !important;
+    white-space: nowrap !important;
+  }
+</style>
+<script>
+(function applyIconOnlyTxActionsV14() {
+  function syncIconButtons() {
+    document.querySelectorAll(".tx-actions-v13").forEach((bar) => {
+      const btns = bar.querySelectorAll("button");
+      if (btns[0]) {
+        btns[0].textContent = "✏️";
+        btns[0].setAttribute("aria-label", "تعديل المبلغ");
+        btns[0].setAttribute("title", "تعديل المبلغ");
+      }
+      if (btns[1]) {
+        btns[1].textContent = "🗑️";
+        btns[1].setAttribute("aria-label", "حذف");
+        btns[1].setAttribute("title", "حذف");
+      }
+    });
+  }
+
+  syncIconButtons();
+  setInterval(syncIconButtons, 400);
+  document.addEventListener("DOMContentLoaded", syncIconButtons);
+})();
+</script>
+
 </body>
 </html>
