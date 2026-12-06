@@ -1844,5 +1844,137 @@
 })();
 </script>
 
+
+<!-- tx_edit_delete_v13 -->
+<style>
+  .tx-actions-v13 {
+    display: inline-flex;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .tx-actions-v13 button {
+    padding: 3px 8px;
+    font-size: 11px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #0f172a;
+    cursor: pointer;
+  }
+  .tx-actions-v13 button.del-btn {
+    border-color: #fecaca;
+    background: #fef2f2;
+    color: #b91c1c;
+  }
+</style>
+<script>
+(function initTxEditDeleteV13() {
+  function round2(n) {
+    const x = Number(n);
+    return Number.isFinite(x) ? Math.round((x + Number.EPSILON) * 100) / 100 : 0;
+  }
+
+  function persistStateV13() {
+    if (typeof saveState === "function") {
+      saveState();
+      return;
+    }
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.toLowerCase().includes("expense") && typeof state === "object") {
+          localStorage.setItem(k, JSON.stringify(state));
+        }
+      }
+    } catch (e) {}
+  }
+
+  function applyBalanceDeltaV13(tx, sign) {
+    if (!tx || typeof state !== "object" || !state) return;
+    const amt = round2(tx.amount || 0);
+    const type = tx.type || "expense";
+    const method = tx.method || "bank";
+
+    if (type === "expense" || type === "loan") {
+      if (method === "cash") state.cash = round2((state.cash || 0) + sign * amt);
+      else state.bank = round2((state.bank || 0) + sign * amt);
+    } else if (type === "income" || type === "loan_return") {
+      if (method === "cash") state.cash = round2((state.cash || 0) - sign * amt);
+      else state.bank = round2((state.bank || 0) - sign * amt);
+    }
+  }
+
+  window.editTransactionAmountV13 = function(txIndex) {
+    if (typeof state !== "object" || !Array.isArray(state.transactions)) return;
+    const tx = state.transactions[txIndex];
+    if (!tx) return;
+
+    const input = prompt("أدخل المبلغ الجديد (ج.م):", String(tx.amount || 0));
+    if (input === null) return;
+    const newAmt = round2(parseFloat(input));
+    if (!Number.isFinite(newAmt) || newAmt <= 0) {
+      alert("من فضلك أدخل مبلغاً صحيحاً أكبر من صفر.");
+      return;
+    }
+
+    applyBalanceDeltaV13(tx, +1);
+    tx.amount = newAmt;
+    applyBalanceDeltaV13(tx, -1);
+
+    persistStateV13();
+    if (typeof renderAll === "function") renderAll();
+  };
+
+  window.deleteTransactionV13 = function(txIndex) {
+    if (typeof state !== "object" || !Array.isArray(state.transactions)) return;
+    const tx = state.transactions[txIndex];
+    if (!tx) return;
+    if (!confirm("حذف هذه الحركة وإعادة قيمتها للرصيد؟")) return;
+
+    applyBalanceDeltaV13(tx, +1);
+    state.transactions.splice(txIndex, 1);
+
+    persistStateV13();
+    if (typeof renderAll === "function") renderAll();
+  };
+
+  function injectTxButtonsV13() {
+    if (typeof state !== "object" || !Array.isArray(state.transactions)) return;
+    const txList = state.transactions;
+    const monthFilterEl = document.querySelector("select");
+    const selectedMonth = monthFilterEl && /^\d{4}-\d{2}$/.test(monthFilterEl.value)
+      ? monthFilterEl.value
+      : "ALL";
+
+    const visibleIndices = [];
+    txList.forEach((t, idx) => {
+      if (!t) return;
+      if (selectedMonth !== "ALL" && !(t.date || "").startsWith(selectedMonth)) return;
+      visibleIndices.push(idx);
+    });
+
+    const items = Array.from(document.querySelectorAll("#txList > div, .tx-item, [data-tx-id]"));
+    if (items.length === 0) return;
+
+    items.forEach((el, i) => {
+      if (el.querySelector(".tx-actions-v13")) return;
+      const realIdx = visibleIndices[i];
+      if (realIdx === undefined) return;
+
+      const bar = document.createElement("div");
+      bar.className = "tx-actions-v13";
+      bar.innerHTML = `
+        <button type="button" onclick="editTransactionAmountV13(${realIdx})">✏️ تعديل المبلغ</button>
+        <button type="button" class="del-btn" onclick="deleteTransactionV13(${realIdx})">🗑️ حذف</button>
+      `;
+      el.appendChild(bar);
+    });
+  }
+
+  setInterval(injectTxButtonsV13, 600);
+  document.addEventListener("DOMContentLoaded", injectTxButtonsV13);
+})();
+</script>
+
 </body>
 </html>
