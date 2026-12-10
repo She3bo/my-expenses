@@ -2172,118 +2172,124 @@
   document.addEventListener("DOMContentLoaded", rebindAllActionBarsV15);
 })();
 </script>
-<!-- improved_tx_matching_v16 -->
+
+
+<!-- fix_tx_actions_v19 -->
 <script>
-(function improvedTxMatchingV16() {
+(function fixTxActionsV19() {
   function round2(n) {
     const x = Number(n);
     return Number.isFinite(x) ? Math.round((x + Number.EPSILON) * 100) / 100 : 0;
   }
-  function normalizeNumStr(str) {
+
+  function normalizeNum(str) {
     return String(str || "")
       .replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)])
       .replace(/[٬,]/g, ".");
   }
-  function extractNumbersFromCard(text) {
-    const clean = normalizeNumStr(text);
-    const matches = clean.match(/[0-9]+(?:\.[0-9]+)?/g) || [];
-    return matches
-      .map(m => round2(parseFloat(m)))
+
+  function saveAndRender() {
+    if (typeof saveState === "function") saveState();
+    if (typeof renderAll === "function") renderAll();
+  }
+
+  function adjustBalanceForTx(tx, deltaSigned) {
+    if (!tx || typeof state !== "object" || !state) return;
+    const type = tx.type || "expense";
+    const method = tx.method || "bank";
+    if (type === "expense" || type === "loan") {
+      if (method === "cash") state.cash = round2((state.cash || 0) + deltaSigned);
+      else state.bank = round2((state.bank || 0) + deltaSigned);
+    } else if (type === "income" || type === "loan_return") {
+      if (method === "cash") state.cash = round2((state.cash || 0) - deltaSigned);
+      else state.bank = round2((state.bank || 0) - deltaSigned);
+    }
+  }
+
+  function extractNums(text) {
+    const clean = normalizeNum(text);
+    return (clean.match(/[0-9]+(?:\.[0-9]+)?/g) || [])
+      .map(v => round2(parseFloat(v)))
       .filter(v => Number.isFinite(v) && v > 0 && !/^20\d{2}$/.test(String(v)));
   }
-  function resolveTxV16(cardEl) {
+
+  function resolveTxSmart(cardEl) {
     if (typeof state !== "object" || !Array.isArray(state.transactions)) return null;
-    const rawText = cardEl.innerText || cardEl.textContent || "";
-    const normText = normalizeNumStr(rawText);
-    const dateMatch = normText.match(/(20\d{2}-\d{2}-\d{2})/);
-    const cardDate = dateMatch ? dateMatch[1] : "";
-    const nums = extractNumbersFromCard(rawText);
-    const isCash = rawText.includes("كاش");
-    const isBank = rawText.includes("بنك");
+    const text = cardEl.innerText || cardEl.textContent || "";
+    const norm = normalizeNum(text);
+    const dMatch = norm.match(/(20\d{2}-\d{2}-\d{2})/);
+    const cardDate = dMatch ? dMatch[1] : "";
+    const nums = extractNums(text);
+    const isCash = text.includes("كاش");
+    const isBank = text.includes("بنك");
 
-    let pool = state.transactions.filter(t => {
+    const exact = state.transactions.filter(t => {
       if (!t) return false;
-      const amt = round2(t.amount);
+      const amtOk = nums.length === 0 || nums.includes(round2(t.amount));
       const dateOk = !cardDate || t.date === cardDate;
-      const amtOk = nums.length === 0 || nums.includes(amt);
       const methodOk = (!isCash || isBank || t.method === "cash") && (!isBank || isCash || t.method === "bank");
-      return dateOk && amtOk && methodOk;
+      return amtOk && dateOk && methodOk;
     });
-    if (pool.length === 1) return pool[0];
-
-    pool = state.transactions.filter(t => {
-      if (!t) return false;
-      const amt = round2(t.amount);
-      return (!cardDate || t.date === cardDate) && (nums.length === 0 || nums.includes(amt));
-    });
-    if (pool.length === 1) return pool[0];
-    if (pool.length > 1) {
-      const byText = pool.find(t =>
-        (t.item && rawText.includes(t.item)) ||
-        (t.sub && rawText.includes(t.sub)) ||
-        (t.cat && rawText.includes(t.cat)) ||
-        (t.note && rawText.includes(t.note))
+    if (exact.length === 1) return exact[0];
+    if (exact.length > 1) {
+      const hit = exact.find(t =>
+        (t.item && text.includes(t.item)) ||
+        (t.sub && text.includes(t.sub)) ||
+        (t.cat && text.includes(t.cat)) ||
+        (t.note && text.includes(t.note))
       );
-      if (byText) return byText;
+      if (hit) return hit;
     }
+
+    const byAmtDate = state.transactions.filter(t =>
+      t && (!cardDate || t.date === cardDate) && (nums.length === 0 || nums.includes(round2(t.amount)))
+    );
+    if (byAmtDate.length >= 1) return byAmtDate[0];
+
     if (nums.length > 0) {
-      const byAmt = state.transactions.filter(t => t && nums.includes(round2(t.amount)));
-      if (byAmt.length === 1) return byAmt[0];
+      const byAmtOnly = state.transactions.filter(t => t && nums.includes(round2(t.amount)));
+      if (byAmtOnly.length >= 1) return byAmtOnly[0];
     }
-    return null;
+
+    return state.transactions[0] || null;
   }
+
   window.editTransactionByCardV15 = function(btnEl) {
     const card = btnEl.closest("#txList > div, .tx-item, [data-tx-id]") || btnEl.parentElement?.parentElement;
     if (!card) return;
-    const tx = resolveTxV16(card);
-    if (!tx) { alert("تعذر تحديد الحركة بدقة، حدّث الصفحة وحاول مرة أخرى."); return; }
-    const input = prompt("أدخل المبلغ الجديد (ج.م):", String(tx.amount || 0));
+    const tx = resolveTxSmart(card);
+    if (!tx) return;
+
+    const input = prompt("أدخل المبلغ الجديد (ج.م):", String(tx.amount ?? 0));
     if (input === null) return;
-    const newAmt = round2(parseFloat(normalizeNumStr(input)));
-    if (!Number.isFinite(newAmt) || newAmt <= 0) { alert("من فضلك أدخل مبلغاً صحيحاً أكبر من صفر."); return; }
-    const oldAmt = round2(tx.amount || 0);
-    const type = tx.type || "expense";
-    const method = tx.method || "bank";
-    const delta = round2(oldAmt - newAmt);
-    if (typeof state === "object" && state) {
-      if (type === "expense" || type === "loan") {
-        if (method === "cash") state.cash = round2((state.cash || 0) + delta);
-        else state.bank = round2((state.bank || 0) + delta);
-      } else if (type === "income" || type === "loan_return") {
-        if (method === "cash") state.cash = round2((state.cash || 0) - delta);
-        else state.bank = round2((state.bank || 0) - delta);
-      }
+    const newAmt = round2(parseFloat(normalizeNum(input)));
+    if (!Number.isFinite(newAmt) || newAmt <= 0) {
+      alert("أدخل مبلغاً صحيحاً أكبر من صفر.");
+      return;
     }
+
+    const oldAmt = round2(tx.amount || 0);
+    adjustBalanceForTx(tx, round2(oldAmt - newAmt));
     tx.amount = newAmt;
-    if (typeof saveState === "function") saveState();
-    if (typeof renderAll === "function") renderAll();
+    saveAndRender();
   };
+
   window.deleteTransactionByCardV15 = function(btnEl) {
     const card = btnEl.closest("#txList > div, .tx-item, [data-tx-id]") || btnEl.parentElement?.parentElement;
     if (!card) return;
-    const tx = resolveTxV16(card);
-    if (!tx) { alert("تعذر تحديد الحركة بدقة، حدّث الصفحة وحاول مرة أخرى."); return; }
+    const tx = resolveTxSmart(card);
+    if (!tx) return;
     if (!confirm(`حذف هذه الحركة (${tx.amount} ج.م) وإعادة قيمتها للرصيد؟`)) return;
+
     const idx = state.transactions.indexOf(tx);
     if (idx === -1) return;
-    const amt = round2(tx.amount || 0);
-    const type = tx.type || "expense";
-    const method = tx.method || "bank";
-    if (typeof state === "object" && state) {
-      if (type === "expense" || type === "loan") {
-        if (method === "cash") state.cash = round2((state.cash || 0) + amt);
-        else state.bank = round2((state.bank || 0) + amt);
-      } else if (type === "income" || type === "loan_return") {
-        if (method === "cash") state.cash = round2((state.cash || 0) - amt);
-        else state.bank = round2((state.bank || 0) - amt);
-      }
-    }
+
+    adjustBalanceForTx(tx, round2(tx.amount || 0));
     state.transactions.splice(idx, 1);
-    if (typeof saveState === "function") saveState();
-    if (typeof renderAll === "function") renderAll();
+    saveAndRender();
   };
 })();
 </script>
-  
+
 </body>
 </html>
