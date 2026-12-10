@@ -298,7 +298,7 @@
   }
 
   function formatMoney(n) {
-    return Number(n || 0).toLocaleString('ar-EG') + ' ج.م';
+    return Number(n || 0).toLocaleString('en-US') + ' ج.م';
   }
 
   function renderAll() {
@@ -546,7 +546,7 @@
   }
 
   function exportJSON() {
-    state.lastBackup = new Date().toLocaleString('ar-EG');
+    state.lastBackup = new Date().toLocaleString('en-US');
     persist();
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -2455,6 +2455,45 @@
   cleanNumberDisplayNodes();
   setInterval(cleanNumberDisplayNodes, 500);
   document.addEventListener("DOMContentLoaded", cleanNumberDisplayNodes);
+})();
+</script>
+
+
+<!-- force_english_numbers_v22 -->
+<script>
+(function forceEnglishNumbersV22() {
+  const origToLocaleString = Number.prototype.toLocaleString;
+  Number.prototype.toLocaleString = function(locale, options) {
+    const opts = Object.assign({}, options || {}, { useGrouping: false });
+    return origToLocaleString.call(this, "en-US", opts);
+  };
+
+  function toEn(str) {
+    return String(str || "")
+      .replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)])
+      .replace(/\b([0-9]{1,3}(?:,[0-9]{3})+),([0-9]{1,2})\b/g, (_, i, dec) => i.replace(/,/g, "") + "." + dec)
+      .replace(/\b([0-9]{1,3}(?:,[0-9]{3})+)\b/g, (_, i) => i.replace(/,/g, ""))
+      .replace(/\b([0-9]+)[,٫]([0-9]{1,2})\b/g, "$1.$2")
+      .replace(/٫/g, ".")
+      .replace(/٬/g, "");
+  }
+
+  function sweepText() {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const tag = node.parentElement && node.parentElement.tagName;
+      if (tag === "SCRIPT" || tag === "STYLE") continue;
+      const orig = node.nodeValue;
+      if (!orig) continue;
+      const next = toEn(orig);
+      if (next !== orig) node.nodeValue = next;
+    }
+  }
+
+  sweepText();
+  setInterval(sweepText, 300);
+  document.addEventListener("DOMContentLoaded", sweepText);
 })();
 </script>
 
