@@ -2291,5 +2291,172 @@
 })();
 </script>
 
+
+<!-- fix_tx_delete_and_number_format_v20 -->
+<script>
+(function fixTxDeleteAndNumberFormatV20() {
+  function round2(n) {
+    const x = Number(n);
+    return Number.isFinite(x) ? Math.round((x + Number.EPSILON) * 100) / 100 : 0;
+  }
+
+  function normalizeNum(str) {
+    return String(str || "")
+      .replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)])
+      .replace(/[٬٫،]/g, ".");
+  }
+
+  function parseAmountToken(token) {
+    const clean = normalizeNum(token).replace(/\s+/g, "");
+    if (/^[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$/.test(clean)) {
+      return round2(parseFloat(clean.replace(/,/g, "")));
+    }
+    return round2(parseFloat(clean.replace(/,/g, "")));
+  }
+
+  function extractCandidateAmounts(text) {
+    const noDates = normalizeNum(text).replace(/\b20\d{2}-\d{2}-\d{2}\b/g, " ");
+    const tokens = noDates.match(/[0-9]+(?:[.,][0-9]+)*/g) || [];
+    const vals = [];
+    for (const tok of tokens) {
+      const v = parseAmountToken(tok);
+      if (Number.isFinite(v) && v > 0) vals.push(v);
+    }
+    return vals;
+  }
+
+  function saveAndRender() {
+    if (typeof saveState === "function") saveState();
+    if (typeof renderAll === "function") renderAll();
+  }
+
+  function adjustBalanceForTx(tx, deltaSigned) {
+    if (!tx || typeof state !== "object" || !state) return;
+    const type = tx.type || "expense";
+    const method = tx.method || "bank";
+    if (type === "expense" || type === "loan") {
+      if (method === "cash") state.cash = round2((state.cash || 0) + deltaSigned);
+      else state.bank = round2((state.bank || 0) + deltaSigned);
+    } else if (type === "income" || type === "loan_return") {
+      if (method === "cash") state.cash = round2((state.cash || 0) - deltaSigned);
+      else state.bank = round2((state.bank || 0) - deltaSigned);
+    }
+  }
+
+  function resolveTxAccurate(cardEl) {
+    if (typeof state !== "object" || !Array.isArray(state.transactions)) return null;
+    const text = cardEl.innerText || cardEl.textContent || "";
+    const norm = normalizeNum(text);
+    const dMatch = norm.match(/(20\d{2}-\d{2}-\d{2})/);
+    const cardDate = dMatch ? dMatch[1] : "";
+    const nums = extractCandidateAmounts(text);
+    const isCash = text.includes("كاش");
+    const isBank = text.includes("بنك");
+
+    // 1. مطابقة مباشرة بالمبلغ + التاريخ + الوسيلة
+    const strict = state.transactions.filter(t => {
+      if (!t) return false;
+      const amt = round2(t.amount);
+      const amtOk = nums.length > 0 && nums.includes(amt);
+      const dateOk = !cardDate || t.date === cardDate;
+      const methodOk = (!isCash || isBank || t.method === "cash") && (!isBank || isCash || t.method === "bank");
+      return amtOk && dateOk && methodOk;
+    });
+    if (strict.length === 1) return strict[0];
+    if (strict.length > 1) {
+      const hit = strict.find(t =>
+        (t.item && text.includes(t.item)) ||
+        (t.sub && text.includes(t.sub)) ||
+        (t.cat && text.includes(t.cat)) ||
+        (t.note && text.includes(t.note))
+      );
+      if (hit) return hit;
+      return strict[0];
+    }
+
+    // 2. مطابقة المبلغ + التاريخ فقط
+    const amtDate = state.transactions.filter(t =>
+      t && nums.length > 0 && nums.includes(round2(t.amount)) && (!cardDate || t.date === cardDate)
+    );
+    if (amtDate.length >= 1) return amtDate[0];
+
+    // 3. مطابقة المبلغ فقط
+    if (nums.length > 0) {
+      const amtOnly = state.transactions.filter(t => t && nums.includes(round2(t.amount)));
+      if (amtOnly.length >= 1) return amtOnly[0];
+    }
+
+    // 4. مطابقة نص البند/الملاحظة
+    const textMatch = state.transactions.find(t =>
+      t && ((t.item && text.includes(t.item)) || (t.sub && text.includes(t.sub)) || (t.note && text.includes(t.note)))
+    );
+    return textMatch || null;
+  }
+
+  window.editTransactionByCardV15 = function(btnEl) {
+    const card = btnEl.closest("#txList > div, .tx-item, [data-tx-id]") || btnEl.parentElement?.parentElement;
+    if (!card) return;
+    const tx = resolveTxAccurate(card);
+    if (!tx) {
+      alert("تعذر تحديد الحركة بدقة، حدّث الصفحة وحاول مرة أخرى.");
+      return;
+    }
+
+    const input = prompt("أدخل المبلغ الجديد (ج.م):", String(tx.amount ?? 0));
+    if (input === null) return;
+    const newAmt = round2(parseFloat(normalizeNum(input)));
+    if (!Number.isFinite(newAmt) || newAmt <= 0) {
+      alert("أدخل مبلغاً صحيحاً أكبر من صفر.");
+      return;
+    }
+
+    const oldAmt = round2(tx.amount || 0);
+    adjustBalanceForTx(tx, round2(oldAmt - newAmt));
+    tx.amount = newAmt;
+    saveAndRender();
+  };
+
+  window.deleteTransactionByCardV15 = function(btnEl) {
+    const card = btnEl.closest("#txList > div, .tx-item, [data-tx-id]") || btnEl.parentElement?.parentElement;
+    if (!card) return;
+    const tx = resolveTxAccurate(card);
+    if (!tx) {
+      alert("تعذر تحديد الحركة بدقة، حدّث الصفحة وحاول مرة أخرى.");
+      return;
+    }
+    if (!confirm(`حذف هذه الحركة (${tx.amount} ج.م) وإعادة قيمتها للرصيد؟`)) return;
+
+    const idx = state.transactions.indexOf(tx);
+    if (idx === -1) return;
+
+    adjustBalanceForTx(tx, round2(tx.amount || 0));
+    state.transactions.splice(idx, 1);
+    saveAndRender();
+  };
+
+  // تنسيق الأرقام في الواجهة لتوحيد الفاصلة العشرية (.) وتجنب الفاصلة العربية العائمة (٫)
+  function cleanNumberDisplayNodes() {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parentTag = node.parentElement && node.parentElement.tagName;
+      if (parentTag === "SCRIPT" || parentTag === "STYLE") continue;
+      const orig = node.nodeValue;
+      if (!orig || !/[٠-٩٫٬]/.test(orig)) continue;
+      const converted = orig
+        .replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)])
+        .replace(/٫/g, ".");
+      if (converted !== orig) {
+        node.nodeValue = converted;
+      }
+    }
+  }
+
+  cleanNumberDisplayNodes();
+  setInterval(cleanNumberDisplayNodes, 500);
+  document.addEventListener("DOMContentLoaded", cleanNumberDisplayNodes);
+})();
+</script>
+
 </body>
 </html>
