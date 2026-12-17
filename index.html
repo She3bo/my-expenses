@@ -2581,5 +2581,153 @@
 })();
 </script>
 
+
+
+<!-- day_filter_v23 -->
+<script>
+(function dayFilterV23() {
+  let selectedDay = "";
+
+  function toEnDigits(str) {
+    return String(str || "").replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)]);
+  }
+
+  function round2(n) {
+    const x = Number(n);
+    return Number.isFinite(x) ? Math.round((x + Number.EPSILON) * 100) / 100 : 0;
+  }
+
+  function findMonthSelect() {
+    const selects = Array.from(document.querySelectorAll("select"));
+    return selects.find(s => (s.innerText || "").includes("كل الشهور")) || null;
+  }
+
+  function getTxCardsContainer(monthSelect) {
+    const byId = document.getElementById("txList");
+    if (byId) return byId;
+    const section = monthSelect ? monthSelect.closest("section, div.card, div") : null;
+    if (!section || !section.parentElement) return null;
+    const siblings = Array.from(section.parentElement.children);
+    for (const el of siblings) {
+      if (el !== section && /20\d{2}-\d{2}-\d{2}/.test(toEnDigits(el.innerText || ""))) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function ensureDayFilterBar() {
+    const monthSelect = findMonthSelect();
+    if (!monthSelect) return;
+
+    const headerRow = monthSelect.parentElement;
+    if (!headerRow || document.getElementById("dayFilterWrapV23")) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "dayFilterWrapV23";
+    wrap.style.cssText = "display:flex;align-items:center;gap:6px;margin-top:8px;width:100%;justify-content:space-between;flex-wrap:wrap;";
+
+    wrap.innerHTML = `
+      <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:190px;">
+        <span style="font-size:12px;color:#64748b;white-space:nowrap;">فلتر باليوم:</span>
+        <input id="dayFilterInputV23" type="date"
+          style="flex:1;padding:6px 10px;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;background:#fff;color:#0f172a;min-height:34px;" />
+        <button id="clearDayFilterBtnV23" type="button" title="مسح فلتر اليوم"
+          style="display:none;padding:5px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#f1f5f9;color:#334155;font-size:13px;font-weight:700;cursor:pointer;">×</button>
+      </div>
+      <div id="daySummaryBadgeV23" style="display:none;font-size:12px;color:#0f172a;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:5px 10px;width:100%;"></div>
+    `;
+
+    headerRow.insertAdjacentElement("afterend", wrap);
+
+    const input = document.getElementById("dayFilterInputV23");
+    const clearBtn = document.getElementById("clearDayFilterBtnV23");
+
+    input.addEventListener("change", () => {
+      selectedDay = toEnDigits(input.value || "").trim();
+      clearBtn.style.display = selectedDay ? "inline-block" : "none";
+      if (selectedDay && monthSelect.value !== "all") {
+        const allOpt = Array.from(monthSelect.options).find(o => o.value === "all" || o.text.includes("كل الشهور"));
+        if (allOpt && monthSelect.value !== allOpt.value) {
+          monthSelect.value = allOpt.value;
+          monthSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+      applyDayFilter();
+    });
+
+    clearBtn.addEventListener("click", () => {
+      selectedDay = "";
+      input.value = "";
+      clearBtn.style.display = "none";
+      applyDayFilter();
+    });
+  }
+
+  function applyDayFilter() {
+    ensureDayFilterBar();
+    const monthSelect = findMonthSelect();
+    const container = getTxCardsContainer(monthSelect);
+    const badge = document.getElementById("daySummaryBadgeV23");
+    if (!container) return;
+
+    const cards = Array.from(container.children).filter(el => el.id !== "emptyDayMsgV23");
+    let visibleCount = 0;
+
+    cards.forEach(card => {
+      const text = toEnDigits(card.innerText || card.textContent || "");
+      const m = text.match(/(20\d{2}-\d{2}-\d{2})/);
+      const cardDate = m ? m[1] : "";
+      if (!selectedDay) {
+        card.style.display = "";
+        visibleCount++;
+      } else if (cardDate === selectedDay) {
+        card.style.display = "";
+        visibleCount++;
+      } else {
+        card.style.display = "none";
+      }
+    });
+
+    let emptyMsg = document.getElementById("emptyDayMsgV23");
+    if (selectedDay && visibleCount === 0) {
+      if (!emptyMsg) {
+        emptyMsg = document.createElement("div");
+        emptyMsg.id = "emptyDayMsgV23";
+        emptyMsg.style.cssText = "text-align:center;color:#64748b;padding:18px 8px;font-size:13px;";
+        container.appendChild(emptyMsg);
+      }
+      emptyMsg.textContent = `لا توجد حركات مسجلة في يوم ${selectedDay}`;
+      emptyMsg.style.display = "block";
+    } else if (emptyMsg) {
+      emptyMsg.style.display = "none";
+    }
+
+    if (badge) {
+      if (!selectedDay) {
+        badge.style.display = "none";
+      } else {
+        let dayOut = 0;
+        let dayIn = 0;
+        if (typeof state === "object" && Array.isArray(state.transactions)) {
+          state.transactions.forEach(t => {
+            if (!t || toEnDigits(t.date) !== selectedDay) return;
+            const amt = round2(t.amount || 0);
+            if (t.type === "expense" || t.type === "loan") dayOut = round2(dayOut + amt);
+            else if (t.type === "income" || t.type === "loan_return") dayIn = round2(dayIn + amt);
+          });
+        }
+        badge.innerHTML = `يوم <b>${selectedDay}</b> (${visibleCount} حركة) • مصاريف: <b style="color:#dc2626;">${dayOut}</b> ج.م • وارد: <b style="color:#16a34a;">${dayIn}</b> ج.م`;
+        badge.style.display = "block";
+      }
+    }
+  }
+
+  ensureDayFilterBar();
+  setInterval(applyDayFilter, 400);
+  document.addEventListener("DOMContentLoaded", applyDayFilter);
+})();
+</script>
+
 </body>
 </html>
