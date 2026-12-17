@@ -69,7 +69,33 @@
     .seg button.active { background: #fff; color: var(--accent); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
     .hidden { display: none; }
     .summary-box { background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 10px; font-size: 13px; margin-top: 10px; }
-  </style>
+  
+    /* reports_redesign_v29 */
+    .rep-summary-v29 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:0 0 12px; }
+    .rep-tile-v29 { background:#f8fafc; border:1px solid var(--border); border-radius:12px; padding:8px 10px; text-align:center; }
+    .rep-tile-v29 span { display:block; font-size:12px; color:var(--muted); margin-bottom:2px; }
+    .rep-tile-v29 b { font-size:14px; white-space:nowrap; }
+    .rep-cat-v29 { border:1px solid var(--border); border-radius:14px; margin-bottom:10px; background:#fff; overflow:hidden; }
+    .rep-cat-v29 > summary { list-style:none; cursor:pointer; padding:12px 12px 10px; }
+    .rep-cat-v29 > summary::-webkit-details-marker { display:none; }
+    .rep-row-v29 { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .rep-name-v29 { font-weight:700; font-size:15px; display:flex; align-items:center; gap:8px; }
+    .rep-dot-v29 { width:10px; height:10px; border-radius:50%; background:var(--c); display:inline-block; }
+    .rep-cat-v29 > summary b { font-size:15px; }
+    .rep-bar-v29 { height:6px; background:#eef2f7; border-radius:99px; margin:8px 0 6px; overflow:hidden; }
+    .rep-bar-v29 > i { display:block; height:100%; background:var(--c); border-radius:99px; }
+    .rep-bar-v29.thin { height:4px; margin:5px 0 4px; opacity:.75; }
+    .rep-meta-v29 { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+    .rep-chev-v29 { transition:transform .2s; font-size:16px; line-height:1; }
+    .rep-cat-v29[open] .rep-chev-v29 { transform:rotate(180deg); }
+    .rep-subs-v29 { border-top:1px solid var(--border); background:#fbfcfe; padding:4px 12px 8px; }
+    .rep-sub-v29 { padding:8px 0; border-bottom:1px dashed var(--border); }
+    .rep-sub-v29:last-child { border-bottom:0; }
+    .rep-sub-v29 > .rep-row-v29 { font-size:14px; font-weight:600; color:#334155; }
+    .rep-sub-v29 small { color:var(--muted); font-weight:500; font-size:11px; }
+    .rep-items-v29 { padding-inline-start:12px; margin-top:2px; }
+    .rep-items-v29 .rep-row-v29 { font-size:13px; color:var(--muted); padding:2px 0; }
+</style>
 </head>
 <body>
 
@@ -119,7 +145,7 @@
   <section id="view-reports" class="hidden">
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-        <h3 style="margin:0; font-size:16px;">تحليل المصاريف (رئيسي ← فرعي ← بند)</h3>
+        <h3 style="margin:0; font-size:16px;">تحليل المصاريف</h3>
         <select id="repMonthFilter" onchange="onMonthFilterChange(this.value)" style="width:auto; padding:6px 10px; font-size:13px;"></select>
       </div>
       <div id="monthSummaryBox" class="summary-box" style="margin-top:0; margin-bottom:10px;"></div>
@@ -754,43 +780,79 @@
     const monthExpense = filteredTxs
       .filter(t => t.type === "expense")
       .reduce((acc, t) => acc + Number(t.amount || 0), 0);
+    // reports_redesign_v29
     const summaryEl = document.getElementById("monthSummaryBox");
     if (summaryEl) {
+      const net = monthIncome - monthExpense;
+      summaryEl.className = "rep-summary-v29";
+      summaryEl.removeAttribute("style");
       summaryEl.innerHTML = `
-        • إجمالي الدخل/المرتب في الفترة: <strong style="color:var(--green);">${formatMoney(monthIncome)}</strong><br>
-        • إجمالي المصاريف في الفترة: <strong style="color:var(--red);">${formatMoney(monthExpense)}</strong>
+        <div class="rep-tile-v29"><span>الدخل</span><b style="color:var(--green);">${formatMoney(monthIncome)}</b></div>
+        <div class="rep-tile-v29"><span>المصاريف</span><b style="color:var(--red);">${formatMoney(monthExpense)}</b></div>
+        <div class="rep-tile-v29"><span>الصافي</span><b style="color:${net >= 0 ? "var(--green)" : "var(--red)"};"><bdi dir="ltr">${formatMoney(net).replace(" ج.م", "")}</bdi> ج.م</b></div>
       `;
     }
 
+    const esc = (v) => String(v ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
     const tree = {};
     filteredTxs.filter(t => t.type === "expense").forEach(t => {
-      tree[t.cat] = tree[t.cat] || { total: 0, subs: {} };
-      tree[t.cat].total += t.amount;
-      tree[t.cat].subs[t.sub] = tree[t.cat].subs[t.sub] || { total: 0, items: {} };
-      tree[t.cat].subs[t.sub].total += t.amount;
-      tree[t.cat].subs[t.sub].items[t.item] = (tree[t.cat].subs[t.sub].items[t.item] || 0) + t.amount;
+      const cat = t.cat || "أخرى", sub = t.sub || "عام", item = t.item || "بند عام";
+      const amt = Number(t.amount || 0);
+      tree[cat] = tree[cat] || { total: 0, count: 0, subs: {} };
+      tree[cat].total += amt; tree[cat].count++;
+      tree[cat].subs[sub] = tree[cat].subs[sub] || { total: 0, items: {} };
+      tree[cat].subs[sub].total += amt;
+      tree[cat].subs[sub].items[item] = (tree[cat].subs[sub].items[item] || 0) + amt;
     });
 
+    const palette = ["#2563eb", "#d97706", "#16a34a", "#9333ea", "#dc2626", "#0891b2", "#db2777", "#65a30d", "#64748b"];
+    const pct = (v, total) => total > 0 ? Math.round((v / total) * 100) : 0;
+    const pctTxt = (v, total) => { const n = total > 0 ? (v / total) * 100 : 0; return `<bdi dir="ltr">${n > 0 && n < 1 ? "&lt;1" : Math.round(n)}%</bdi>`; };
+    window.__repOpenV29 = window.__repOpenV29 || new Set();
+    const openSet = window.__repOpenV29;
+
+    const cats = Object.entries(tree).sort((x, y) => y[1].total - x[1].total);
     const repEl = document.getElementById("reportTree");
-    repEl.innerHTML = Object.entries(tree).map(([cat, cData]) => `
-      <div style="border-bottom:1px solid var(--border); padding:8px 0;">
-        <div style="display:flex; justify-content:space-between; font-weight:700;">
-          <span>📂 ${cat}</span><span>${formatMoney(cData.total)}</span>
-        </div>
-        ${Object.entries(cData.subs).map(([sub, sData]) => `
-          <div style="margin:6px 14px 0 0; font-size:13px;">
-            <div style="display:flex; justify-content:space-between; font-weight:600; color:#334155;">
-              <span>↳ ${sub}</span><span>${formatMoney(sData.total)}</span>
-            </div>
-            ${Object.entries(sData.items).map(([item, val]) => `
-              <div style="display:flex; justify-content:space-between; margin-right:16px; color:var(--muted); font-size:12px;">
-                <span>• ${item}</span><span>${formatMoney(val)}</span>
-              </div>
-            `).join("")}
+    repEl.innerHTML = cats.map(([cat, cData], i) => {
+      const color = palette[i % palette.length];
+      const cp = pct(cData.total, monthExpense);
+      const subs = Object.entries(cData.subs).sort((x, y) => y[1].total - x[1].total);
+      return `
+      <details class="rep-cat-v29" data-cat="${esc(cat)}" ${openSet.has(cat) ? "open" : ""} style="--c:${color};">
+        <summary>
+          <div class="rep-row-v29">
+            <span class="rep-name-v29"><i class="rep-dot-v29"></i>${esc(cat)}</span>
+            <b>${formatMoney(r2(cData.total))}</b>
           </div>
-        `).join("")}
-      </div>
-    `).join("") || "<p style=\"color:var(--muted); font-size:13px;\">لا توجد مصاريف في الفترة المحددة.</p>";
+          <div class="rep-bar-v29"><i style="width:${cp}%;"></i></div>
+          <div class="rep-meta-v29"><span>${pctTxt(cData.total, monthExpense)} من المصاريف • ${cData.count} حركة</span><span class="rep-chev-v29">⌄</span></div>
+        </summary>
+        <div class="rep-subs-v29">
+          ${subs.map(([sub, sData]) => {
+            const items = Object.entries(sData.items).sort((x, y) => y[1] - x[1]);
+            const showItems = !(items.length === 1 && (items[0][0] === "بند عام" || items[0][0] === sub));
+            return `
+            <div class="rep-sub-v29">
+              <div class="rep-row-v29">
+                <span>${esc(sub)} <small>${pctTxt(sData.total, cData.total)}</small></span>
+                <b>${formatMoney(r2(sData.total))}</b>
+              </div>
+              <div class="rep-bar-v29 thin"><i style="width:${pct(sData.total, cData.total)}%;"></i></div>
+              ${showItems ? `<div class="rep-items-v29">${items.map(([item, val]) => `
+                <div class="rep-row-v29"><span>${esc(item)}</span><span>${formatMoney(r2(val))}</span></div>`).join("")}
+              </div>` : ""}
+            </div>`;
+          }).join("")}
+        </div>
+      </details>`;
+    }).join("") || "<p style=\"color:var(--muted); font-size:13px;\">لا توجد مصاريف في الفترة المحددة.</p>";
+
+    repEl.querySelectorAll("details.rep-cat-v29").forEach(d => {
+      d.addEventListener("toggle", () => {
+        if (d.open) openSet.add(d.dataset.cat); else openSet.delete(d.dataset.cat);
+      });
+    });
 
     if (typeof renderLoans === "function") renderLoans();
   };
