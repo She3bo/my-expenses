@@ -559,7 +559,7 @@
     try {
       const file = new File([json], fileName, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'نسخة احتياطية - مصاريفي' });
+        await navigator.share({ files: [file] });
         markDone();
         return;
       }
