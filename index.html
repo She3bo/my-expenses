@@ -2497,5 +2497,89 @@
 })();
 </script>
 
+
+<!-- fix_edit_persistence_v24 -->
+<script>
+(function fixEditPersistenceV24() {
+  function round2(n) {
+    const x = Number(n);
+    return Number.isFinite(x) ? Math.round((x + Number.EPSILON) * 100) / 100 : 0;
+  }
+
+  function normalizeNum(str) {
+    return String(str || "")
+      .replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)])
+      .replace(/[٬٫،]/g, ".");
+  }
+
+  function persistStateHard() {
+    try {
+      if (typeof saveState === "function") saveState();
+      if (typeof save === "function") save();
+      if (typeof state === "object" && state) {
+        const serialized = JSON.stringify(state);
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k) continue;
+          const val = localStorage.getItem(k);
+          if (val && val.includes('"transactions"')) {
+            localStorage.setItem(k, serialized);
+          }
+        }
+      }
+    } catch (_) {}
+    if (typeof renderAll === "function") renderAll();
+  }
+
+  function adjustBalanceForTx(tx, deltaSigned) {
+    if (!tx || typeof state !== "object" || !state) return;
+    const type = tx.type || "expense";
+    const method = tx.method || "bank";
+    if (type === "expense" || type === "loan") {
+      if (method === "cash") state.cash = round2((state.cash || 0) + deltaSigned);
+      else state.bank = round2((state.bank || 0) + deltaSigned);
+    } else if (type === "income" || type === "loan_return") {
+      if (method === "cash") state.cash = round2((state.cash || 0) - deltaSigned);
+      else state.bank = round2((state.bank || 0) - deltaSigned);
+    }
+  }
+
+  window.editTransactionByCardV15 = function(btnEl) {
+    const card = btnEl.closest("#txList > div, .tx-item, [data-tx-id]") || btnEl.parentElement?.parentElement;
+    if (!card || typeof state !== "object" || !Array.isArray(state.transactions)) return;
+
+    const text = normalizeNum(card.innerText || card.textContent || "");
+    const dMatch = text.match(/(20\d{2}-\d{2}-\d{2})/);
+    const cardDate = dMatch ? dMatch[1] : "";
+    const nums = (text.replace(/\b20\d{2}-\d{2}-\d{2}\b/g, " ").match(/[0-9]+(?:\.[0-9]+)?/g) || [])
+      .map(v => round2(parseFloat(v)))
+      .filter(v => Number.isFinite(v) && v > 0);
+
+    const tx =
+      state.transactions.find(t => t && nums.includes(round2(t.amount)) && (!cardDate || t.date === cardDate)) ||
+      state.transactions.find(t => t && nums.includes(round2(t.amount))) ||
+      null;
+
+    if (!tx) {
+      alert("تعذر تحديد الحركة بدقة، حدّث الصفحة وحاول مرة أخرى.");
+      return;
+    }
+
+    const input = prompt("أدخل المبلغ الجديد (ج.م):", String(tx.amount ?? 0));
+    if (input === null) return;
+    const newAmt = round2(parseFloat(normalizeNum(input)));
+    if (!Number.isFinite(newAmt) || newAmt <= 0) {
+      alert("أدخل مبلغاً صحيحاً أكبر من صفر.");
+      return;
+    }
+
+    const oldAmt = round2(tx.amount || 0);
+    adjustBalanceForTx(tx, round2(oldAmt - newAmt));
+    tx.amount = newAmt;
+    persistStateHard();
+  };
+})();
+</script>
+
 </body>
 </html>
