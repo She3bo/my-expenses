@@ -907,8 +907,7 @@
 
     const csvContent = "﻿" + rows.map(r =>
       r.map(cell => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(",")
-    ).join("
-");
+    ).join("\n");
 
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -1298,6 +1297,9 @@
       }
 
       const sorted = Array.from(months).sort().reverse();
+      const sig = sorted.join(",");
+      if (monthSel.dataset.sig === sig) return;
+      monthSel.dataset.sig = sig;
       monthSel.innerHTML =
         `<option value="ALL">كل الشهور</option>` +
         sorted.map((m) => `<option value="${m}">${m === nowMonth ? m + " (الحالي)" : m}</option>`).join("");
@@ -1373,8 +1375,7 @@
 
       const csv = "﻿" + rows
         .map((r) => r.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(","))
-        .join("
-");
+        .join("\n");
 
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
@@ -1501,6 +1502,9 @@
       });
 
       const sorted = Array.from(months).sort().reverse();
+      const sig = sorted.join(",");
+      if (monthSel.dataset.sig === sig) return;
+      monthSel.dataset.sig = sig;
       monthSel.innerHTML =
         `<option value="ALL">كل الشهور</option>` +
         sorted.map((m) => `<option value="${m}">${m === nowMonth ? m + " (الحالي)" : m}</option>`).join("");
@@ -1570,8 +1574,7 @@
 
       const csv = "﻿" + rows
         .map((r) => r.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(","))
-        .join("
-");
+        .join("\n");
 
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
@@ -2598,8 +2601,8 @@
   }
 
   function findMonthSelect() {
-    const selects = Array.from(document.querySelectorAll("select"));
-    return selects.find(s => (s.innerText || "").includes("كل الشهور")) || null;
+    return document.getElementById("txMonthFilter") ||
+      Array.from(document.querySelectorAll("select")).find(s => (s.innerText || "").includes("كل الشهور")) || null;
   }
 
   function getTxCardsContainer(monthSelect) {
@@ -2616,6 +2619,7 @@
     return null;
   }
 
+  // inline_day_filter_v25: day picker sits in the same row as the month selector
   function ensureDayFilterBar() {
     const monthSelect = findMonthSelect();
     if (!monthSelect) return;
@@ -2623,22 +2627,30 @@
     const headerRow = monthSelect.parentElement;
     if (!headerRow || document.getElementById("dayFilterWrapV23")) return;
 
-    const wrap = document.createElement("div");
-    wrap.id = "dayFilterWrapV23";
-    wrap.style.cssText = "display:flex;align-items:center;gap:6px;margin-top:8px;width:100%;justify-content:space-between;flex-wrap:wrap;";
+    headerRow.style.flexWrap = "wrap";
+    headerRow.style.rowGap = "6px";
 
-    wrap.innerHTML = `
-      <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:190px;">
-        <span style="font-size:12px;color:#64748b;white-space:nowrap;">فلتر باليوم:</span>
-        <input id="dayFilterInputV23" type="date"
-          style="flex:1;padding:6px 10px;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;background:#fff;color:#0f172a;min-height:34px;" />
-        <button id="clearDayFilterBtnV23" type="button" title="مسح فلتر اليوم"
-          style="display:none;padding:5px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#f1f5f9;color:#334155;font-size:13px;font-weight:700;cursor:pointer;">×</button>
-      </div>
-      <div id="daySummaryBadgeV23" style="display:none;font-size:12px;color:#0f172a;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:5px 10px;width:100%;"></div>
+    const controls = document.createElement("div");
+    controls.id = "dayFilterWrapV23";
+    controls.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:nowrap;margin-inline-start:auto;";
+    headerRow.insertBefore(controls, monthSelect);
+    controls.appendChild(monthSelect);
+    monthSelect.style.minHeight = "34px";
+
+    const dayBox = document.createElement("div");
+    dayBox.style.cssText = "position:relative;display:flex;align-items:center;";
+    dayBox.innerHTML = `
+      <input id="dayFilterInputV23" type="date" title="فلتر باليوم" aria-label="فلتر باليوم"
+        style="width:132px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;background:#fff;color:#0f172a;min-height:34px;margin:0;" />
+      <button id="clearDayFilterBtnV23" type="button" title="مسح فلتر اليوم" aria-label="مسح فلتر اليوم"
+        style="display:none;margin-inline-start:4px;width:28px;height:28px;padding:0;border:1px solid #cbd5e1;border-radius:50%;background:#f1f5f9;color:#334155;font-size:15px;font-weight:700;line-height:1;cursor:pointer;">×</button>
     `;
+    controls.appendChild(dayBox);
 
-    headerRow.insertAdjacentElement("afterend", wrap);
+    const badge = document.createElement("div");
+    badge.id = "daySummaryBadgeV23";
+    badge.style.cssText = "display:none;font-size:12px;color:#0f172a;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 10px;margin-bottom:8px;";
+    headerRow.insertAdjacentElement("afterend", badge);
 
     const input = document.getElementById("dayFilterInputV23");
     const clearBtn = document.getElementById("clearDayFilterBtnV23");
@@ -2646,8 +2658,8 @@
     input.addEventListener("change", () => {
       selectedDay = toEnDigits(input.value || "").trim();
       clearBtn.style.display = selectedDay ? "inline-block" : "none";
-      if (selectedDay && monthSelect.value !== "all") {
-        const allOpt = Array.from(monthSelect.options).find(o => o.value === "all" || o.text.includes("كل الشهور"));
+      if (selectedDay) {
+        const allOpt = Array.from(monthSelect.options).find(o => o.value === "ALL" || o.value === "all" || o.text.includes("كل الشهور"));
         if (allOpt && monthSelect.value !== allOpt.value) {
           monthSelect.value = allOpt.value;
           monthSelect.dispatchEvent(new Event("change", { bubbles: true }));
