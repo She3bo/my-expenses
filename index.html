@@ -44,7 +44,7 @@
     .btn-sm { padding: 7px 10px; font-size: 12px; width: auto; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
-    input, select {
+    input, select, textarea {
       width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
       font-size: 15px; background: #fff; color: var(--primary);
     }
@@ -95,6 +95,9 @@
     .rep-sub-v29 small { color:var(--muted); font-weight:500; font-size:11px; }
     .rep-items-v29 { padding-inline-start:12px; margin-top:2px; }
     .rep-items-v29 .rep-row-v29 { font-size:13px; color:var(--muted); padding:2px 0; }
+    /* edit_names_v30 */
+    .rep-edit-v30 { border:0; background:transparent; padding:2px 6px; margin-inline-start:4px; font-size:12px; cursor:pointer; opacity:.55; }
+    .rep-edit-v30:active { opacity:1; }
 </style>
 </head>
 <body>
@@ -339,7 +342,7 @@
       let label = t.title || `${t.cat} > ${t.sub} > ${t.item}`;
       let color = t.type === 'refund' ? 'var(--green)' : (t.type === 'atm' ? 'var(--accent)' : 'var(--red)');
       let sign = t.type === 'refund' ? '+' : (t.type === 'atm' ? '↔ ' : '-');
-      return `<div class="tx-item">
+      return `<div class="tx-item" data-tx-id="${t.id}">
         <div>
           <strong>${label}</strong>
           <div style="font-size:12px; color:var(--muted);">${t.date} ${t.note ? '• ' + t.note : ''}</div>
@@ -764,7 +767,7 @@
       const isPositive = t.type === "income" || t.type === "refund";
       const color = isPositive ? "var(--green)" : (t.type === "atm" ? "var(--accent)" : "var(--red)");
       const sign = isPositive ? "+" : (t.type === "atm" ? "↔ " : "-");
-      return `<div class="tx-item">
+      return `<div class="tx-item" data-tx-id="${t.id}">
         <div>
           <strong>${label}</strong>
           <div style="font-size:12px; color:var(--muted);">${t.date} ${t.note ? "• " + t.note : ""}</div>
@@ -822,7 +825,7 @@
       <details class="rep-cat-v29" data-cat="${esc(cat)}" ${openSet.has(cat) ? "open" : ""} style="--c:${color};">
         <summary>
           <div class="rep-row-v29">
-            <span class="rep-name-v29"><i class="rep-dot-v29"></i>${esc(cat)}</span>
+            <span class="rep-name-v29"><i class="rep-dot-v29"></i>${esc(cat)}<button type="button" class="rep-edit-v30" data-level="cat" data-cat="${esc(cat)}" aria-label="تعديل الاسم">✏️</button></span>
             <b>${formatMoney(r2(cData.total))}</b>
           </div>
           <div class="rep-bar-v29"><i style="width:${cp}%;"></i></div>
@@ -835,12 +838,12 @@
             return `
             <div class="rep-sub-v29">
               <div class="rep-row-v29">
-                <span>${esc(sub)} <small>${pctTxt(sData.total, cData.total)}</small></span>
+                <span>${esc(sub)} <small>${pctTxt(sData.total, cData.total)}</small><button type="button" class="rep-edit-v30" data-level="sub" data-cat="${esc(cat)}" data-sub="${esc(sub)}" aria-label="تعديل الاسم">✏️</button></span>
                 <b>${formatMoney(r2(sData.total))}</b>
               </div>
               <div class="rep-bar-v29 thin"><i style="width:${pct(sData.total, cData.total)}%;"></i></div>
               ${showItems ? `<div class="rep-items-v29">${items.map(([item, val]) => `
-                <div class="rep-row-v29"><span>${esc(item)}</span><span>${formatMoney(r2(val))}</span></div>`).join("")}
+                <div class="rep-row-v29"><span>${esc(item)}<button type="button" class="rep-edit-v30" data-level="item" data-cat="${esc(cat)}" data-sub="${esc(sub)}" data-item="${esc(item)}" aria-label="تعديل الاسم">✏️</button></span><span>${formatMoney(r2(val))}</span></div>`).join("")}
               </div>` : ""}
             </div>`;
           }).join("")}
@@ -2436,6 +2439,215 @@
   ensureDayFilterBar();
   setInterval(applyDayFilter, 400);
   document.addEventListener("DOMContentLoaded", applyDayFilter);
+})();
+</script>
+
+
+<!-- edit_tx_modal_v30 -->
+<div class="modal" id="editTxModalV30">
+  <div class="modal-body">
+    <h3 style="margin-top:0;">✏️ تعديل الحركة</h3>
+    <div id="etxTypeV30" style="font-size:12px; color:var(--muted); margin-bottom:6px;"></div>
+    <label>المبلغ (ج.م):</label>
+    <input type="text" inputmode="decimal" id="etxAmountV30" />
+    <label>التاريخ:</label>
+    <input type="date" id="etxDateV30" />
+    <div id="etxExpenseV30">
+      <label>التصنيف الرئيسي:</label>
+      <input type="text" id="etxCatV30" list="etxCatListV30" autocomplete="off" />
+      <datalist id="etxCatListV30"></datalist>
+      <label>القسم الفرعي:</label>
+      <input type="text" id="etxSubV30" list="etxSubListV30" autocomplete="off" />
+      <datalist id="etxSubListV30"></datalist>
+      <label>البند التفصيلي:</label>
+      <input type="text" id="etxItemV30" list="etxItemListV30" autocomplete="off" />
+      <datalist id="etxItemListV30"></datalist>
+    </div>
+    <div id="etxTitleWrapV30">
+      <label>الوصف:</label>
+      <input type="text" id="etxTitleV30" />
+    </div>
+    <label>الملاحظات:</label>
+    <textarea id="etxNoteV30" rows="2" style="box-sizing:border-box; font-family:inherit; resize:vertical;"></textarea>
+    <div class="grid-2" style="margin-top:12px;">
+      <button class="btn btn-primary" type="button" onclick="saveEditTxV30()">حفظ التعديل</button>
+      <button class="btn btn-outline" type="button" onclick="closeModal('editTxModalV30')">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function editNamesV30() {
+  const r2 = (n) => { const x = Number(n); return Number.isFinite(x) ? Math.round((x + Number.EPSILON) * 100) / 100 : 0; };
+  const toEn = (v) => String(v ?? "").replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)]).replace(/[٫،,]/g, ".");
+  const $ = (id) => document.getElementById(id);
+  const typeLabels = { expense: "مصروف", income: "دخل / مرتب", loan: "سُلفة", refund: "استرداد", loan_return: "استرداد سُلفة", atm: "سحب ATM" };
+  let editingTx = null;
+
+  // every transaction needs a unique id so each card maps to exactly one transaction
+  function ensureIds() {
+    if (typeof state !== "object" || !state || !Array.isArray(state.transactions)) return false;
+    const seen = new Set(); let changed = false; let next = Date.now();
+    state.transactions.forEach(t => {
+      if (!t) return;
+      if (t.id === undefined || t.id === null || seen.has(String(t.id))) { t.id = next++; changed = true; }
+      seen.add(String(t.id));
+    });
+    return changed;
+  }
+
+  function save() {
+    ensureIds();
+    localStorage.setItem("myExpensesState", JSON.stringify(state));
+    if (typeof renderAll === "function") renderAll();
+  }
+  if (ensureIds()) save();
+
+  // how a transaction changed the balances: {cash, bank}
+  function effectOf(t, amount) {
+    const a = r2(amount), m = t.method === "cash" ? "cash" : "bank", e = { cash: 0, bank: 0 };
+    switch (t.type || "expense") {
+      case "expense": e[m] -= a; break;
+      case "income": case "refund": case "loan_return": e[m] += a; break;
+      case "loan": e[m] += String(t.title || "").startsWith("سُلفة من") ? a : -a; break;
+      case "atm": e.cash += a; e.bank -= a; break;
+    }
+    return e;
+  }
+  function applyEffect(e, sign) {
+    state.cash = r2((state.cash || 0) + sign * e.cash);
+    state.bank = r2((state.bank || 0) + sign * e.bank);
+  }
+
+  function txFromCard(btnEl) {
+    const card = btnEl.closest("[data-tx-id]");
+    if (!card) return null;
+    return state.transactions.find(t => t && String(t.id) === card.dataset.txId) || null;
+  }
+
+  function fillList(id, values) {
+    $(id).innerHTML = Array.from(new Set(values.filter(Boolean)))
+      .map(v => `<option value="${String(v).replace(/"/g, "&quot;")}"></option>`).join("");
+  }
+  function refreshLists() {
+    const cats = state.categories || {};
+    const cat = $("etxCatV30").value.trim(), sub = $("etxSubV30").value.trim();
+    const txs = state.transactions.filter(t => t && t.type === "expense");
+    fillList("etxCatListV30", Object.keys(cats).concat(txs.map(t => t.cat)));
+    fillList("etxSubListV30", Object.keys(cats[cat] || {}).concat(txs.filter(t => t.cat === cat).map(t => t.sub)));
+    fillList("etxItemListV30", ((cats[cat] || {})[sub] || []).concat(txs.filter(t => t.cat === cat && t.sub === sub).map(t => t.item)));
+  }
+  ["etxCatV30", "etxSubV30"].forEach(id => $(id).addEventListener("input", refreshLists));
+
+  const prevEdit = window.editTransactionByCardV15;
+  window.editTransactionByCardV15 = function(btnEl) {
+    const tx = txFromCard(btnEl);
+    if (!tx) return prevEdit ? prevEdit(btnEl) : undefined;
+    editingTx = tx;
+    const isExpense = (tx.type || "expense") === "expense";
+    $("etxTypeV30").textContent = "نوع الحركة: " + (typeLabels[tx.type || "expense"] || tx.type) + " • " + (tx.method === "cash" ? "كاش" : "بنك");
+    $("etxAmountV30").value = String(r2(tx.amount));
+    $("etxDateV30").value = tx.date || "";
+    $("etxExpenseV30").style.display = isExpense ? "" : "none";
+    $("etxTitleWrapV30").style.display = isExpense ? "none" : "";
+    $("etxCatV30").value = tx.cat || "";
+    $("etxSubV30").value = tx.sub || "";
+    $("etxItemV30").value = tx.item || "";
+    $("etxTitleV30").value = tx.title || "";
+    $("etxNoteV30").value = tx.note || "";
+    refreshLists();
+    openModal("editTxModalV30");
+  };
+
+  function addToCategories(cat, sub, item) {
+    state.categories = state.categories || {};
+    state.categories[cat] = state.categories[cat] || {};
+    state.categories[cat][sub] = state.categories[cat][sub] || [];
+    if (!state.categories[cat][sub].includes(item)) state.categories[cat][sub].push(item);
+  }
+
+  window.saveEditTxV30 = function() {
+    const tx = editingTx;
+    if (!tx) return;
+    const newAmt = r2(parseFloat(toEn($("etxAmountV30").value)));
+    if (!Number.isFinite(newAmt) || newAmt <= 0) return alert("أدخل مبلغاً صحيحاً أكبر من صفر.");
+    const date = toEn($("etxDateV30").value).trim();
+    if (!/^20\d{2}-\d{2}-\d{2}$/.test(date)) return alert("اختار تاريخ صحيح.");
+
+    if ((tx.type || "expense") === "expense") {
+      const cat = $("etxCatV30").value.trim(), sub = $("etxSubV30").value.trim(), item = $("etxItemV30").value.trim();
+      if (!cat || !sub || !item) return alert("اكتب التصنيف الرئيسي والقسم الفرعي والبند.");
+      tx.cat = cat; tx.sub = sub; tx.item = item;
+      addToCategories(cat, sub, item);
+    } else {
+      const title = $("etxTitleV30").value.trim();
+      if (title) tx.title = title;
+    }
+    tx.note = $("etxNoteV30").value.trim();
+    tx.date = date;
+
+    if (newAmt !== r2(tx.amount)) {
+      applyEffect(effectOf(tx, tx.amount), -1);
+      tx.amount = newAmt;
+      applyEffect(effectOf(tx, tx.amount), +1);
+    }
+    editingTx = null;
+    closeModal("editTxModalV30");
+    save();
+  };
+
+  const prevDelete = window.deleteTransactionByCardV15;
+  window.deleteTransactionByCardV15 = function(btnEl) {
+    const tx = txFromCard(btnEl);
+    if (!tx) return prevDelete ? prevDelete(btnEl) : undefined;
+    if (!confirm(`حذف هذه الحركة (${r2(tx.amount)} ج.م) وإرجاع أثرها على الرصيد؟`)) return;
+    applyEffect(effectOf(tx, tx.amount), -1);
+    state.transactions.splice(state.transactions.indexOf(tx), 1);
+    save();
+  };
+
+  // rename a main category / sub-category / item in every transaction
+  function renameEverywhere(level, cat, sub, item, newName) {
+    const cats = state.categories || {};
+    state.transactions.forEach(t => {
+      if (!t || (t.type || "expense") !== "expense" || t.cat !== cat) return;
+      if (level === "cat") t.cat = newName;
+      else if (t.sub === sub) {
+        if (level === "sub") t.sub = newName;
+        else if (t.item === item) t.item = newName;
+      }
+    });
+    if (level === "cat" && cats[cat]) {
+      const target = cats[newName] || {};
+      Object.entries(cats[cat]).forEach(([s, items]) => {
+        target[s] = Array.from(new Set((target[s] || []).concat(items)));
+      });
+      delete cats[cat]; cats[newName] = target;
+    } else if (level === "sub" && cats[cat] && cats[cat][sub]) {
+      cats[cat][newName] = Array.from(new Set((cats[cat][newName] || []).concat(cats[cat][sub])));
+      delete cats[cat][sub];
+    } else if (level === "item" && cats[cat] && cats[cat][sub]) {
+      cats[cat][sub] = Array.from(new Set(cats[cat][sub].map(i => i === item ? newName : i)));
+    }
+    if (level === "cat" && window.__repOpenV29 && window.__repOpenV29.has(cat)) {
+      window.__repOpenV29.delete(cat); window.__repOpenV29.add(newName);
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".rep-edit-v30");
+    if (!btn) return;
+    e.preventDefault(); e.stopPropagation();
+    const { level, cat, sub, item } = btn.dataset;
+    const current = level === "cat" ? cat : level === "sub" ? sub : item;
+    const label = level === "cat" ? "التصنيف الرئيسي" : level === "sub" ? "القسم الفرعي" : "البند";
+    const input = prompt(`الاسم الجديد لـ ${label} «${current}»\n(هيتغير في كل الحركات):`, current);
+    if (input === null) return;
+    const newName = input.trim();
+    if (!newName || newName === current) return;
+    renameEverywhere(level, cat, sub, item, newName);
+    save();
+  }, true);
 })();
 </script>
 
